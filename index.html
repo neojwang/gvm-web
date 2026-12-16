@@ -12,7 +12,7 @@
   header { background:var(--night); color:var(--cream); padding:20px 28px; }
   header h1 { margin:0 0 4px; font-size:26px; }
   header p { margin:0; color:#BFD0DE; font-size:15px; }
-  main { max-width:1100px; margin:0 auto; padding:20px 24px 48px; display:grid; gap:18px; }
+  main { max-width:1280px; margin:0 auto; padding:20px 24px 48px; display:grid; gap:18px; }
   section { background:#FBF5EA; border-top:6px solid var(--teal); border-radius:0 0 12px 12px; padding:16px 20px 20px; }
   h2 { margin:0 0 10px; font-size:20px; color:var(--rust); }
   p.note { margin:6px 0; font-size:14px; color:#4A4A48; line-height:1.6; }
@@ -70,12 +70,35 @@
   #lcd div { pointer-events:auto; cursor:pointer; width:min(100%, 54ch); background:#9fbf6a; color:#1c2a10; font-family: Menlo, Consolas, monospace; font-size:14px; line-height:1.4; padding:5px 10px; border-radius:3px; border:7px solid #1b1f24; outline:2px solid #4a5560; box-shadow: inset 0 0 6px rgba(0,0,0,.45), 0 3px 8px rgba(0,0,0,.35); }
   #lcd span { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-height:1.4em; }
   #lcd span.err { color:#7a0f0a; font-weight:700; }
+
+  .s5grid { display:grid; grid-template-columns: minmax(250px,1fr) minmax(330px,1.35fr) minmax(220px,0.9fr); gap:16px; align-items:start; }
+  .s5grid .panel { flex-direction:column; align-items:stretch; }
+  .s5grid .panel .prow { display:flex; gap:14px; justify-content:space-around; align-items:flex-start; }
+  .disp { display:flex; flex-direction:column; align-items:center; gap:8px; background:#111a2b; border-radius:10px; padding:14px 12px; color:#d9e2ea; }
+  .disp .led { width:120px; height:120px; }
+  .disp #tickState { color:#fff; text-align:center; margin:0; }
+  .disp #stopBanner { margin:0; }
+  #gchart { width:100%; height:auto; background:#fffdf7; border:1px solid #CBBFA8; border-radius:10px; }
+  #gchart .lk line, #gchart .lk polyline { stroke:#1d2633; stroke-width:1.6; fill:none; }
+  #gchart .tr line { stroke:#1d2633; stroke-width:4; }
+  #gchart .tr text, #gchart .act text, #gchart .kill { font-size:11px; fill:#2a2f36; font-family: Menlo, Consolas, monospace; }
+  #gchart .st rect { fill:#fff; stroke:#1d2633; stroke-width:1.6; }
+  #gchart .st text { font-size:12.5px; font-weight:700; text-anchor:middle; fill:#1d2633; }
+  #gchart .st .tok { fill:transparent; }
+  #gchart .st.on rect { fill:#ffd84d; } #gchart .st.on .tok { fill:#1d2633; }
+  #gchart .st.on.em rect { fill:#ff6b5e; } #gchart #s4.on rect { fill:#9fd38a; } #gchart #s5.on rect { fill:#e9a25b; }
+  #gchart .act rect { fill:#fff; stroke:#1d2633; stroke-width:1.2; }
+  #gchart .act text { text-anchor:middle; }
+  #gchart #actLed { fill:#2b2b2b; stroke:#1d2633; }
+  #gchart .tr.fired line { stroke:#e07b00; stroke-width:6; } #gchart .tr.fired text { fill:#c05a00; font-weight:700; }
+  #gchart .kill { fill:#B3261E; font-weight:700; visibility:hidden; } #gchart .kill.on { visibility:visible; }
+  @media (max-width: 980px) { .s5grid { grid-template-columns:1fr; } }
   @media (max-width: 820px) { .grid2 { grid-template-columns:1fr; } }
 </style>
 </head>
 <body>
 <header>
-  <h1>GVM 上傳頁｜ESP32 虛擬 FPGA <small style="font-size:0.5em;font-weight:normal">頁面 v0.2.3</small></h1>
+  <h1>GVM 上傳頁｜ESP32 虛擬 FPGA <small style="font-size:0.5em;font-weight:normal">頁面 v0.2.4</small></h1>
   <p>機器人嵌入式系統與電控整合應用｜實作 4。請用 Chrome 或 Edge；需要一條可傳資料的 USB 線。</p>
 </header>
 <div id="lcd" title="點一下跳到完整的通訊紀錄"><div><span id="lcd1">　</span><span id="lcd2">　</span></div></div>
@@ -112,7 +135,7 @@
     <label>向量 <select id="vecSel"><option value="V1">V1（不按任何鈕，130 拍）</option><option value="V2">V2（第 40 拍急停，180 拍）</option><option value="V3">V3（第 20 拍正常停止，200 拍）</option></select></label>
     <label>每拍 <input id="period" type="number" value="1000" min="50" max="1000000" step="50" style="width:110px"> µs</label>
   </div>
-  <div class="row"><button id="btnRun" class="primary" disabled>執行</button><button id="btnSave" disabled>下載板上步序檔</button></div>
+  <div class="row"><button id="btnRun" class="primary" disabled>執行</button><button id="btnSave" disabled>下載板上步序檔</button><button id="btnReplay" disabled>在 GRAFCET 圖重播</button></div>
   <table>
     <tr><th>項目</th><th>結果</th></tr>
     <tr><td>板上 DNA32</td><td id="rDna">—</td></tr>
@@ -125,24 +148,72 @@
 </section>
 </div>
 
-<div class="grid2">
 <section>
   <h2>步驟 5　逐拍執行：正常停止與急停</h2>
-  <p class="note">每按一次「走一拍」前進一拍；按 ▶ 連續執行（每 300 ms 一拍），再按 ❚❚ 暫停。
-  <b>停止</b>：做完這一輪才停，停在 HALT。<b>急停</b>：無條件斷電，按下立刻送出一拍，燈當拍就熄，下一拍鎖進 EMSTOP。
-  進入任一種停止，連續執行都會自動關掉，拍數停住。要重新開始：按黃色 RST，再走一拍或按 ▶（急停要先再按一次放開）。指示燈：紅 STOP 亮＝已要求停止；RST 呼吸閃＝可以復歸；急停鈕按下會陷下並發紅光。</p>
-  <div class="row" style="gap:20px">
-    <div class="led" id="led"></div>
-    <div>
-      <input type="checkbox" id="auto" hidden>
-      <div class="panel">
+  <p class="note">左：按鈕盤；中：GRAFCET 圖（黃底加黑點＝目前的步，橘色＝這一拍觸發的轉移）；右：顯示器。
+  按 ▶ 連續執行（每 300 ms 一拍），❚❚ 暫停；▶| 走一拍。<b>停止</b>：做完這一輪才停在 HALT。<b>急停</b>：無條件斷電，燈當拍就熄，下一拍鎖進 EMSTOP。
+  進入任一種停止或做完 DONE，連續執行都會自動關掉、拍數停住。重新開始：按黃色 RST，再走一拍或按 ▶（急停要先再按一次放開）。</p>
+  <input type="checkbox" id="auto" hidden>
+  <div class="s5grid">
+    <div class="panel">
+      <div class="prow">
         <div class="pb"><button class="key" id="btnPlay" disabled title="連續執行／暫停"><span class="play" id="playIcon"></span></button>連續執行</div>
         <div class="pb"><button class="key" id="btnStep" disabled title="走一拍"><span class="stepi">▶|</span></button>走一拍</div>
         <div class="pb"><button class="key" id="btnReset" disabled title="回到第 0 拍"><span class="zero">0</span></button>回到第 0 拍</div>
+      </div>
+      <div class="prow">
         <div class="pb"><button class="sq red" id="btnStop" disabled title="正常停止：做完這一輪才停">STOP</button>停止<small>做完這輪</small></div>
         <div class="pb"><button class="sq yellow" id="btnRearm" disabled title="復歸：從 INIT 重新開始">RST</button>復歸<small>從頭開始</small></div>
+      </div>
+      <div class="prow">
         <div class="pb"><div class="estop-box"><span class="cap">EMERGENCY STOP</span><div class="ring"><button id="btnEstop" disabled title="急停：按下斷電，再按一次（旋轉）放開">↻</button></div></div>急停<small id="estopHint">按下斷電</small></div>
       </div>
+    </div>
+    <div><svg id="gchart" viewBox="0 0 440 380" role="img" aria-label="GRAFCET 圖">
+  <defs><marker id="ar" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#1d2633"/></marker></defs>
+  <g class="lk">
+    <!-- 復歸匯流（右側） -->
+    <polyline points="425,358 425,12 150,12 150,28" marker-end="url(#ar)"/>
+    <line x1="150" y1="62" x2="150" y2="92"/>
+    <line x1="150" y1="126" x2="150" y2="156"/>
+    <line x1="150" y1="190" x2="150" y2="200"/>
+    <line x1="100" y1="200" x2="150" y2="200"/>
+    <polyline points="100,200 100,222 70,222 70,84 150,84"/>
+    <line x1="150" y1="200" x2="150" y2="230"/>
+    <line x1="150" y1="264" x2="150" y2="274"/>
+    <line x1="40" y1="274" x2="280" y2="274"/>
+    <polyline points="40,274 40,296 22,296 22,84 70,84"/>
+    <line x1="150" y1="274" x2="150" y2="304"/>
+    <line x1="280" y1="274" x2="280" y2="304"/>
+    <polyline points="280,336 280,358 425,358"/>
+    <line x1="330" y1="143" x2="330" y2="156" marker-end="url(#ar)"/>
+    <polyline points="330,192 330,214 425,214"/>
+    <line x1="185" y1="110" x2="200" y2="110"/>
+  </g>
+  <!-- 轉移 -->
+  <g class="tr" id="t01"><line x1="138" y1="77" x2="162" y2="77"/><text x="168" y="81">TRUE：n←1，k←0</text></g>
+  <g class="tr" id="t12"><line x1="138" y1="141" x2="162" y2="141"/><text x="168" y="145">TRUE：k←k+1</text></g>
+  <g class="tr" id="t21"><line x1="88" y1="211" x2="112" y2="211"/><text x="66" y="215" text-anchor="end">k&lt;n</text></g>
+  <g class="tr" id="t23"><line x1="138" y1="215" x2="162" y2="215"/><text x="168" y="219">k≥n：n←n+1，k←0</text></g>
+  <g class="tr" id="t31"><line x1="28" y1="285" x2="52" y2="285"/><text x="58" y="289">n≤10</text></g>
+  <g class="tr" id="t34"><line x1="138" y1="289" x2="162" y2="289"/><text x="168" y="293">n&gt;10</text></g>
+  <g class="tr" id="t35"><line x1="268" y1="289" x2="292" y2="289"/><text x="296" y="293">STOP ∨ s</text></g>
+  <g class="tr" id="t50"><line x1="268" y1="347" x2="292" y2="347"/><text x="262" y="351" text-anchor="end">RESET：s←0</text></g>
+  <g class="tr" id="t90"><line x1="318" y1="205" x2="342" y2="205"/><text x="348" y="202">RESET：s←0</text></g>
+  <g class="tr" id="tE"><text x="330" y="139" text-anchor="middle">＊任一步　ESTOP=1</text></g>
+  <!-- 步 -->
+  <g class="st" id="s0"><rect x="115" y="28" width="70" height="34"/><rect class="in" x="119" y="32" width="62" height="26"/><text x="150" y="50">0 INIT</text><circle class="tok" cx="126" cy="45" r="4"/></g>
+  <g class="st" id="s1"><rect x="115" y="92" width="70" height="34"/><text x="150" y="114">1 ON</text><circle class="tok" cx="124" cy="109" r="4"/></g>
+  <g class="act"><rect x="200" y="96" width="112" height="28"/><text x="246" y="115">LED＝COLOR(n)</text><circle id="actLed" cx="300" cy="110" r="7"/></g>
+  <g class="st" id="s2"><rect x="115" y="156" width="70" height="34"/><text x="150" y="178">2 GAP</text><circle class="tok" cx="124" cy="173" r="4"/></g>
+  <g class="st" id="s3"><rect x="115" y="230" width="70" height="34"/><text x="150" y="252">3 NEXT</text><circle class="tok" cx="124" cy="247" r="4"/></g>
+  <g class="st" id="s4"><rect x="115" y="304" width="70" height="34"/><text x="150" y="326">4 DONE</text><circle class="tok" cx="124" cy="321" r="4"/></g>
+  <g class="st" id="s5"><rect x="245" y="304" width="70" height="34"/><text x="280" y="326">5 HALT</text><circle class="tok" cx="254" cy="321" r="4"/></g>
+  <g class="st em" id="s9"><rect x="280" y="158" width="100" height="34"/><text x="334" y="180">9 EMSTOP</text><circle class="tok" cx="289" cy="175" r="4"/></g>
+  <text class="kill" id="killNote" x="200" y="92">KILL：急停當拍遮斷輸出</text>
+</svg></div>
+    <div class="disp">
+      <div class="led" id="led"></div>
       <p class="status" id="tickState">—</p>
       <p id="stopBanner"></p>
     </div>
@@ -153,7 +224,6 @@
   <h2>通訊紀錄</h2>
   <pre id="log"></pre>
 </section>
-</div>
 
 </main>
 <script>
@@ -232,7 +302,7 @@ if (typeof document !== "undefined") {
   let rxBytes = 0, port = null, reader = null, writer = null, buf = "", waiters = [], lastCsv = "", lastName = "", estop = 0, rearm = 0, autoTimer = null, busy = false;
 
   $("table").value = DEFAULT_TABLE;
-  setTimeout(() => { log("頁面 v0.2.3 已載入"); lcd("■ 未連線", "按「連線」選開發板的序列埠"); }, 0);
+  setTimeout(() => { log("頁面 v0.2.4 已載入"); lcd("■ 未連線", "按「連線」選開發板的序列埠"); chartReset(); }, 0);
   $("serialSupport").textContent = "serial" in navigator ? "" : "這個瀏覽器不支援 Web Serial，請改用電腦版 Chrome 或 Edge。";
 
   function log(s, dir) {
@@ -423,14 +493,52 @@ if (typeof document !== "undefined") {
     $("rLate").textContent = r.late.replace("LATENESS_US ", "");
     const mx = (r.late.match(/max=(\d+)/) || [])[1];
     lcd(ok ? `✔ ${name} 與三條臂逐拍一致` : `✘ ${name} 不一致`, `DNA32 ${r.dna}｜每拍最大延遲 ${mx ?? "?"} µs` + (ok ? "" : "｜下載步序檔到 Colab 找差異"), !ok);
-    $("btnSave").disabled = false;
+    $("btnSave").disabled = false; $("btnReplay").disabled = false;
   });
+  $("btnReplay").onclick = () => {
+    if (replayTimer) { stopReplay(); return; }
+    const rows = lastCsv.trim().split("\n").slice(1);
+    const vec = makeVectors(lastName);
+    let i = 0; chartPrev = null;
+    $("btnReplay").textContent = "停止重播";
+    log(`在 GRAFCET 圖重播板上 ${lastName} 步序（${rows.length} 拍，只顯示，不和板子通訊）`);
+    replayTimer = setInterval(() => {
+      if (i >= rows.length) { stopReplay(); lcd(null, `重播 ${lastName} 結束`); return; }
+      const f = rows[i].split(","), inp = vec[i] || [0, 0, 0];
+      const t = f[0], st = f[1], n = f[2], k = f[3], c = f[f.length - 1];
+      $("led").style.background = COLORS[c] || COLORS["0"];
+      chart(st, c, inp[0] === 1);
+      banner(st);
+      $("tickState").textContent = `重播 ${lastName}　第 ${t} 拍　${STEP[st] || st}　n=${n}　k=${k}`;
+      const ev = inp[0] ? "這一拍按著急停：輸出遮斷" : inp[2] ? "這一拍按了停止" : inp[1] ? "這一拍按了復歸" : `燈 ${c === "0" ? "熄" : c}`;
+      lcd(`⟲ 重播 ${lastName} 第 ${t} 拍 ${STEP[st] || st} n=${n} k=${k}`, ev, !!inp[0]);
+      i++;
+    }, 120);
+  };
   $("btnSave").onclick = () => {
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([lastCsv], { type: "text/csv" }));
     a.download = `board_trace_${lastName}.csv`; a.click();
   };
   let sentEstop = 0, sentRearm = 0, sentStop = 0, stopReq = 0, lastStep = "";
+  // ---------- 即時 GRAFCET 圖 ----------
+  const TRANS = { "0>1": "t01", "1>2": "t12", "2>1": "t21", "2>3": "t23", "3>1": "t31", "3>4": "t34", "3>5": "t35", "5>0": "t50", "9>0": "t90" };
+  let chartPrev = null;
+  function chart(step, ledC, kill) {
+    document.querySelectorAll("#gchart .st").forEach(g => g.classList.toggle("on", g.id === "s" + step));
+    document.querySelectorAll("#gchart .tr").forEach(g => g.classList.remove("fired"));
+    if (chartPrev != null && chartPrev !== step) {
+      const id = step === "9" ? "tE" : TRANS[chartPrev + ">" + step];
+      if (id) $(id).classList.add("fired");
+    }
+    chartPrev = step;
+    $("actLed").style.fill = COLORS[ledC] || COLORS["0"];
+    $("killNote").classList.toggle("on", !!kill);
+  }
+  function chartReset() { chartPrev = null; chart("0", "0", false); }
+  // ---------- 在 GRAFCET 圖重播板上步序（只顯示，不和板子通訊） ----------
+  let replayTimer = null;
+  function stopReplay() { if (replayTimer) { clearInterval(replayTimer); replayTimer = null; $("btnReplay").textContent = "在 GRAFCET 圖重播"; } }
   function banner(kind) {
     const b = $("stopBanner");
     if (kind === "9") { b.className = ""; b.textContent = "急停：已斷電，燈全關，連續執行已停止，拍數停在這一拍。放開急停、按「復歸」，再按「走一拍」或按 ▶ 連續執行，從 INIT 重新開始。"; }
@@ -442,16 +550,18 @@ if (typeof document !== "undefined") {
     const f = line.split(",");
     const t = f[0], s = f[1], n = f[2], k = f[3], c = f[f.length - 1], sreg = f.length > 5 ? f[4] : "0";
     $("led").style.background = COLORS[c] || COLORS["0"];
+    chart(s, c, sentEstop && s !== "9");
     const note = sentEstop ? (s === "9" ? "" : "　（急停：這一拍已斷電，下一拍鎖進 EMSTOP）")
                : sentRearm ? "　（復歸已讀入，下一拍回 INIT）"
-               : (sentStop || sreg === "1") && s !== "5" ? "　（已按停止：做完這一輪就停）" : "";
+               : (sentStop || sreg === "1") && !["5", "4", "9"].includes(s) ? "　（已按停止：做完這一輪就停）" : "";
     $("tickState").textContent = `第 ${t} 拍　${STEP[s] || s}　n=${n}　k=${k}` + note;
     const mode = $("auto").checked ? "▶ 連續" : "❚❚ 逐拍";
     const ev = s === "9" ? "急停：已斷電。再按急停放開，再按 RST" : s === "5" ? "正常停止：本輪已做完。按 RST 重新開始"
+             : s === "4" ? "完成：10 輪做完。按「回到第 0 拍」重來"
              : note ? note.replace(/^　（|）$/g, "") : `燈 ${c === "0" ? "熄" : c}`;
-    lcd(`${s === "9" ? "■" : s === "5" ? "■" : mode} 第 ${t} 拍 ${STEP[s] || s} n=${n} k=${k}`, ev, s === "9");
+    lcd(`${["9", "5", "4"].includes(s) ? "■" : mode} 第 ${t} 拍 ${STEP[s] || s} n=${n} k=${k}`, ev, s === "9");
     banner(s);
-    if ((s === "9" || s === "5") && s !== lastStep && $("auto").checked) {   // 只在「剛進入」停止時關掉；復歸那一拍仍顯示停止步，不能再關   // 停機就停時脈：拍數不再增加，免得看起來像沒停
+    if ((s === "9" || s === "5" || s === "4") && s !== lastStep && $("auto").checked) {   // 只在「剛進入」停止時關掉；復歸那一拍仍顯示停止步，不能再關   // 停機就停時脈：拍數不再增加，免得看起來像沒停
       clearInterval(autoTimer); $("auto").checked = false; log("連續執行已停止");
     }
     if (s !== lastStep && (s === "9" || s === "5")) log(`第 ${t} 拍進 ${STEP[s]}` + (s === "9" ? "（急停閂鎖）" : "（本輪做完，正常停止）"));
@@ -467,8 +577,9 @@ if (typeof document !== "undefined") {
     if (last.startsWith("ERR")) { log(last); return; }
     showRow(last);
   }
-  $("btnStep").onclick = () => guarded(stepOnce);
-  $("btnReset").onclick = () => guarded(async () => { await request(["RESET"], l => l.startsWith("OK reset") || l.startsWith("ERR")); $("tickState").textContent = "第 0 拍"; $("led").style.background = COLORS["0"]; banner(""); lastStep = ""; stopLatched = false; lamps(); });
+  $("btnStep").onclick = () => { stopReplay(); guarded(stepOnce); };
+  $("btnReset").onclick = () => guarded(async () => { await request(["RESET"], l => l.startsWith("OK reset") || l.startsWith("ERR")); $("tickState").textContent = "第 0 拍"; $("led").style.background = COLORS["0"]; banner(""); lastStep = ""; stopLatched = false; lamps();
+    chartReset(); lcd("❚❚ 逐拍 第 0 拍 INIT n=0 k=0", "已回到第 0 拍：按 ▶ 連續執行或 ▶| 走一拍"); });
   // 急停：無條件。按下就立刻送一拍（不論是否連續執行），燈當拍就熄（表裡的 KILL ESTOP）
   async function stepNow(tries = 40) {
     while (busy && tries-- > 0) await sleep(25);
@@ -487,7 +598,7 @@ if (typeof document !== "undefined") {
     $("playIcon").className = $("auto").checked ? "pause" : "play";
   }
   let stopLatched = false;
-  $("btnPlay").onclick = () => { $("auto").checked = !$("auto").checked; $("auto").onchange(); };
+  $("btnPlay").onclick = () => { stopReplay(); $("auto").checked = !$("auto").checked; $("auto").onchange(); };
   $("btnEstop").onclick = () => {
     estop = estop ? 0 : 1;
     log(estop ? "按下急停：立刻斷電" : "放開急停（仍要按復歸才會重新開始）");
