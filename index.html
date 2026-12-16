@@ -54,7 +54,7 @@
     <button id="btnDisconnect" disabled>中斷連線</button>
     <span id="connState" class="status">未連線</span>
   </div>
-  <p class="note">連線後會送出 HELLO，板子回 <code>GVM1 ESP32-S3 v0.1</code> 或 <code>GVM1 ESP32 v0.1</code>。</p>
+  <p class="note">連線時網頁會讓板子重開一次，等它回 <code>GVM1 ESP32-S3 v0.1</code> 或 <code>GVM1 ESP32 v0.1</code>。如果剛剛打開過燒錄視窗卻沒燒錄，板子可能停在下載模式：按一下板上 EN（或 RST）鍵再連線。</p>
 </section>
 
 <div class="grid2">
@@ -87,7 +87,7 @@
 <div class="grid2">
 <section>
   <h2>步驟 5　逐拍執行與急停</h2>
-  <p class="note">每按一次「走一拍」前進一拍；勾選連續執行則每 300 ms 一拍。按下急停，下一拍就進 STOP；放開急停再按復歸，回到 INIT。</p>
+  <p class="note">每按一次「走一拍」前進一拍；勾選連續執行則每 300 ms 一拍。急停和復歸都是在「這一拍」讀進去，狀態到「下一拍」才改變（兩段式更新，和 FPGA 一樣）。按下急停後再走一拍會看到「已讀入」，再走一拍就進 STOP；放開急停、按復歸、再走兩拍，回到 INIT。</p>
   <div class="row" style="gap:20px">
     <div class="led" id="led"></div>
     <div>
@@ -169,6 +169,7 @@ if (typeof document !== "undefined") {
   function setConnected(on) {
     $("connState").textContent = on ? "已連線" : "未連線";
     $("connState").className = "status " + (on ? "ok" : "");
+    if (!on) $("loadState").textContent = "";
     for (const id of ["btnDisconnect", "btnLoad", "btnRun", "btnReset", "btnStep", "btnEstop", "btnRearm"]) $(id).disabled = !on;
     $("btnConnect").disabled = on;
   }
@@ -204,20 +205,48 @@ if (typeof document !== "undefined") {
       try { await send(lines); } catch (e) { finish(); reject(e); }
     });
   }
-  async function guarded(fn) {
-    if (busy) return; busy = true;
-    try { await fn(); } catch (e) { log("錯誤：" + e.message); } finally { busy = false; }
+  async function guarded(fn, where) {
+    if (busy) { log("（上一個動作還在進行，請稍候）"); return; }
+    busy = true;
+    try { await fn(); }
+    catch (e) {
+      log("錯誤：" + e.message);
+      if (/逾時|沒有回應/.test(e.message)) showConn("板子沒有回應：請按板上 EN（或 RST）鍵，再按「中斷連線」、「連線」", "bad");
+    }
+    finally { busy = false; }
   }
 
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  function showConn(text, cls) { $("connState").textContent = text; $("connState").className = "status " + (cls || ""); }
   $("btnConnect").onclick = () => guarded(async () => {
     port = await navigator.serial.requestPort();
     await port.open({ baudRate: 115200 });
-    try { await port.setSignals({ dataTerminalReady: false, requestToSend: false }); } catch (_) {}
+    const info = port.getInfo ? port.getInfo() : {};
+    const nativeUsb = info.usbVendorId === 0x303A;   // Espressif 原生 USB 口：重置會讓序列埠消失，所以不重置
     reader = port.readable.getReader(); writer = port.writable.getWriter();
     readLoop();
     setConnected(true);
-    await new Promise(r => setTimeout(r, 300));
-    await request(["HELLO"], l => l.startsWith("GVM1"), 4000);
+    showConn("連線中，等板子開機…");
+    if (!nativeUsb) {
+      // 經 USB 轉接晶片（UART 口）：先讓板子正常重開一次，清掉燒錄工具留下的下載模式
+      try {
+        await port.setSignals({ dataTerminalReady: false, requestToSend: true });
+        await sleep(120);
+        await port.setSignals({ dataTerminalReady: false, requestToSend: false });
+      } catch (_) {}
+      await sleep(1500);
+    } else {
+      await sleep(300);
+    }
+    buf = "";
+    for (let i = 0; i < 3; i++) {
+      try {
+        const r = await request(["HELLO"], l => l.startsWith("GVM1"), 2500);
+        showConn("已連線：" + r[r.length - 1], "ok");
+        return;
+      } catch (_) { log("（第 " + (i + 1) + " 次沒有回應）"); }
+    }
+    showConn("板子沒有回應：請按板上 EN（或 RST）鍵，再按「中斷連線」、「連線」", "bad");
   });
   $("btnDisconnect").onclick = async () => {
     clearInterval(autoTimer); $("auto").checked = false;
@@ -226,6 +255,7 @@ if (typeof document !== "undefined") {
   };
   $("btnRestore").onclick = () => { $("table").value = DEFAULT_TABLE; };
   $("btnLoad").onclick = () => guarded(async () => {
+    $("loadState").textContent = "上傳中…"; $("loadState").className = "status";
     const lines = $("table").value.replace(/\r/g, "").split("\n");
     if (!lines.some(l => l.trim() === "END")) lines.push("END");
     const r = await request(["LOAD", ...lines], l => l.startsWith("OK steps") || l.startsWith("REJECT"));
@@ -256,12 +286,15 @@ if (typeof document !== "undefined") {
     a.href = URL.createObjectURL(new Blob([lastCsv], { type: "text/csv" }));
     a.download = `board_trace_${lastName}.csv`; a.click();
   };
+  let sentEstop = 0, sentRearm = 0;
   function showRow(line) {
     const [t, s, n, k, c] = line.split(",");
     $("led").style.background = COLORS[c] || COLORS["0"];
-    $("tickState").textContent = `第 ${t} 拍　${STEP[s] || s}　n=${n}　k=${k}` + (estop ? "　（急停按下）" : "");
+    const note = sentEstop ? "　（急停已讀入，下一拍進 STOP）" : sentRearm ? "　（復歸已讀入，下一拍回 INIT）" : "";
+    $("tickState").textContent = `第 ${t} 拍　${STEP[s] || s}　n=${n}　k=${k}` + note;
   }
   async function stepOnce() {
+    sentEstop = estop; sentRearm = rearm;
     const r = await request([`TICK ${estop} ${rearm}`], l => /^\d+,/.test(l) || l.startsWith("ERR"), 4000, true);
     rearm = 0; $("btnRearm").classList.remove("primary");
     const last = r[r.length - 1];
