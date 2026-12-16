@@ -75,7 +75,7 @@
 </head>
 <body>
 <header>
-  <h1>GVM 上傳頁｜ESP32 虛擬 FPGA <small style="font-size:0.5em;font-weight:normal">頁面 v0.2.2</small></h1>
+  <h1>GVM 上傳頁｜ESP32 虛擬 FPGA <small style="font-size:0.5em;font-weight:normal">頁面 v0.2.3</small></h1>
   <p>機器人嵌入式系統與電控整合應用｜實作 4。請用 Chrome 或 Edge；需要一條可傳資料的 USB 線。</p>
 </header>
 <div id="lcd" title="點一下跳到完整的通訊紀錄"><div><span id="lcd1">　</span><span id="lcd2">　</span></div></div>
@@ -232,18 +232,41 @@ if (typeof document !== "undefined") {
   let rxBytes = 0, port = null, reader = null, writer = null, buf = "", waiters = [], lastCsv = "", lastName = "", estop = 0, rearm = 0, autoTimer = null, busy = false;
 
   $("table").value = DEFAULT_TABLE;
-  setTimeout(() => log("頁面 v0.2.2 已載入"), 0);
+  setTimeout(() => { log("頁面 v0.2.3 已載入"); lcd("■ 未連線", "按「連線」選開發板的序列埠"); }, 0);
   $("serialSupport").textContent = "serial" in navigator ? "" : "這個瀏覽器不支援 Web Serial，請改用電腦版 Chrome 或 Edge。";
 
   function log(s, dir) {
     const t = (dir === ">" ? "> " : "") + s;
     const el = $("log"); el.textContent += t + "\n"; el.scrollTop = el.scrollHeight;
-    // 置頂兩行液晶：永遠顯示最後兩行
-    const a = $("lcd1"), b = $("lcd2");
-    a.textContent = b.textContent; a.className = b.className;
-    b.textContent = t; b.className = /錯誤|沒有回應|REJECT|ERR/.test(t) ? "err" : "";
+    if (/^錯誤|^ERR|^REJECT/.test(s)) lcd(null, s.replace(/^錯誤：/, ""), true);   // 錯誤一律上液晶
+  }
+  // GVM 格式錯誤訊息翻成中文（液晶用；通訊紀錄保留原文）
+  const ZH = [["line too long", "這一行太長"], ["text after END", "END 後面還有內容"], ["END takes no argument", "END 後面不能接東西"],
+    ["missing END", "缺少 END"], ["first line must be GVM1", "第一行必須是 GVM1，這裡寫的是"], ["empty table", "表是空的"],
+    ["declared twice:", "重複宣告"], ["REG/IN must come before STEP and T", "REG、IN 要寫在 STEP、T 前面"], ["bad or duplicate name", "名稱不合法或重複"],
+    ["too many registers", "暫存器太多"], ["too many inputs", "輸入太多"], ["STEP id name output", "STEP 格式：步號 名稱 輸出"],
+    ["bad step id", "步號不合法"], ["duplicate step id", "步號重複"], ["too many steps", "步太多"], ["bad step name", "步名不合法"],
+    ["COLOR needs a declared register", "COLOR 要用已宣告的暫存器"], ["output must be OFF, R, G, B or COLOR reg", "輸出只能是 OFF、R、G、B 或 COLOR 暫存器"],
+    ["missing or undefined INITIAL", "缺少 INITIAL 或步號未定義"], ["INITIAL id", "INITIAL 格式：步號"],
+    ["too many transitions", "轉移太多"], ["T from to condition [: ops]", "T 格式：來源 目標 條件 [: 運算]"],
+    ["undefined source step", "來源步未定義"], ["undefined target step", "目標步未定義"], ["bad condition", "條件寫錯"],
+    ["operations must follow ' : '", "運算要寫在「 : 」後面"], ["too many operations", "運算太多"], ["bad operation", "運算寫錯"],
+    ["unknown keyword", "不認得的關鍵字"], ["step unreachable from INITIAL:", "從 INITIAL 走不到步"],
+    ["KILL declared twice", "KILL 重複"], ["KILL needs a declared input", "KILL 要用已宣告的輸入"], ["KILL input", "KILL 格式：輸入"],
+    ["LATCH needs a declared register", "LATCH 要用已宣告的暫存器"], ["LATCH needs a declared input", "LATCH 要用已宣告的輸入"],
+    ["LATCH register input", "LATCH 格式：暫存器 輸入"], ["too many LATCH lines", "LATCH 太多"]];
+  function zhErr(m) {
+    let x = m.replace(/^(E\d+) line (\d+): /, "$1 第 $2 行：");
+    for (const [en, zh] of ZH) if (x.includes(en)) { x = x.includes(en + " ") ? x.replace(en + " ", zh.endsWith("是") || zh.endsWith("步") ? zh + " " : zh + "：") : x.replace(en, zh); break; }
+    return x;
+  }
+  // 液晶（HMI）：第 1 行＝狀態，第 2 行＝最新事件或下一步；原始通訊只留在通訊紀錄
+  function lcd(state, event, err) {
+    if (state != null) $("lcd1").textContent = state;
+    if (event != null) { $("lcd2").textContent = event; $("lcd2").className = err ? "err" : ""; }
   }
   function setConnected(on) {
+    if (!on) lcd("■ 未連線", "按「連線」選開發板的序列埠");
     $("connState").textContent = on ? "已連線" : "未連線";
     $("connState").className = "status " + (on ? "ok" : "");
     if (!on) $("loadState").textContent = "";
@@ -322,7 +345,7 @@ if (typeof document !== "undefined") {
     reader = port.readable.getReader(); writer = port.writable.getWriter();
     readDone = readLoop();
     setConnected(true);
-    showConn("連線中，等板子開機…");
+    showConn("連線中，等板子開機…"); lcd("… 連線中", "等板子回應");
     if (!nativeUsb) {
       // 經 USB 轉接晶片（UART 口）：先讓板子正常重開一次，清掉燒錄工具留下的下載模式
       await resetBoard();
@@ -339,6 +362,7 @@ if (typeof document !== "undefined") {
         const r = await request(["", "HELLO"], l => l.startsWith("GVM1"), 2500);
         const hello = r[r.length - 1];
         showConn("已連線：" + hello, "ok");
+        lcd("● 已連線 " + hello.replace(/^GVM1 /, ""), /v0\.2\b/.test(hello) ? "下一步：上傳表" : "韌體不是 v0.2：請先在步驟 1 燒錄", !/v0\.2\b/.test(hello));
         if (!/v0\.2\b/.test(hello)) log("注意：板上韌體不是 v0.2，讀不懂新表的 KILL、LATCH。請先在步驟 1 燒錄 v0.2，再重新連線。");
         return;
       } catch (_) {
@@ -347,6 +371,7 @@ if (typeof document !== "undefined") {
     }
     log(rxBytes === 0 ? "（從頭到尾沒收到任何位元組：多半是選錯序列埠，或 USB 線只能充電）" : "（有收到資料但不是 GVM 的回覆：板上可能不是 GVM 韌體，請先燒錄）");
     showConn("板子沒有回應：請按板上 EN（或 RST）鍵，再按「中斷連線」、「連線」", "bad");
+    lcd("■ 板子沒有回應", "按板上 EN 鍵，再中斷連線、連線", true);
   });
   let readDone = null;
   async function closePort() {
@@ -369,11 +394,14 @@ if (typeof document !== "undefined") {
   $("btnRestore").onclick = () => { $("table").value = DEFAULT_TABLE; };
   $("btnLoad").onclick = () => guarded(async () => {
     $("loadState").textContent = "上傳中…"; $("loadState").className = "status";
+    lcd("… 上傳表中", "");
     const lines = $("table").value.replace(/\r/g, "").split("\n");
     if (!lines.some(l => l.trim() === "END")) lines.push("END");
     const r = await request(["LOAD", ...lines], l => l.startsWith("OK steps") || l.startsWith("REJECT"));
     const last = r[r.length - 1];
     $("loadState").textContent = last.startsWith("OK") ? "已載入" : "被擋下：" + last.replace(/^REJECT /, "");
+    if (last.startsWith("OK")) { const m = last.match(/steps=(\d+) transitions=(\d+)/); lcd(`● 表已載入（${m ? m[1] + " 步、" + m[2] + " 條轉移" : "OK"}）`, "下一步：選向量按「執行」，或用操作面板逐拍"); }
+    else lcd("■ 表被擋下（舊表保留）", zhErr(last.replace(/^REJECT /, "").replace(/ \(previous table kept\)/, "")), true);
     $("loadState").className = "status " + (last.startsWith("OK") ? "ok" : "bad");
   });
   $("btnRun").onclick = () => guarded(async () => {
@@ -382,6 +410,7 @@ if (typeof document !== "undefined") {
     const ack = await request(["VEC", ...vec.map(v => v.join(" ")), "VEND"], l => l.startsWith("OK vectors") || l.startsWith("ERR"));
     if (!ack[ack.length - 1].startsWith("OK")) return;
     log(`> RUN ${period}`);
+    lcd(`▶ 執行 ${name}（${vec.length} 拍，每拍 ${period} µs）`, "板子跑完才一次回傳，請稍候");
     const lines = await request([`RUN ${period}`], l => l === "DONE" || l.startsWith("ERR"), 15000 + vec.length * period / 1000, true);
     if (lines[lines.length - 1].startsWith("ERR")) { log(lines[lines.length - 1]); return; }
     const r = parseRun(lines);
@@ -392,6 +421,8 @@ if (typeof document !== "undefined") {
     const ok = r.dna === REF_DNA[name] && mine === r.dna;
     $("rVerdict").innerHTML = ok ? '<span class="ok">與三條臂逐拍一致</span>' : '<span class="bad">不一致：下載步序檔，在 Colab 找第一個不一致的拍</span>';
     $("rLate").textContent = r.late.replace("LATENESS_US ", "");
+    const mx = (r.late.match(/max=(\d+)/) || [])[1];
+    lcd(ok ? `✔ ${name} 與三條臂逐拍一致` : `✘ ${name} 不一致`, `DNA32 ${r.dna}｜每拍最大延遲 ${mx ?? "?"} µs` + (ok ? "" : "｜下載步序檔到 Colab 找差異"), !ok);
     $("btnSave").disabled = false;
   });
   $("btnSave").onclick = () => {
@@ -415,6 +446,10 @@ if (typeof document !== "undefined") {
                : sentRearm ? "　（復歸已讀入，下一拍回 INIT）"
                : (sentStop || sreg === "1") && s !== "5" ? "　（已按停止：做完這一輪就停）" : "";
     $("tickState").textContent = `第 ${t} 拍　${STEP[s] || s}　n=${n}　k=${k}` + note;
+    const mode = $("auto").checked ? "▶ 連續" : "❚❚ 逐拍";
+    const ev = s === "9" ? "急停：已斷電。再按急停放開，再按 RST" : s === "5" ? "正常停止：本輪已做完。按 RST 重新開始"
+             : note ? note.replace(/^　（|）$/g, "") : `燈 ${c === "0" ? "熄" : c}`;
+    lcd(`${s === "9" ? "■" : s === "5" ? "■" : mode} 第 ${t} 拍 ${STEP[s] || s} n=${n} k=${k}`, ev, s === "9");
     banner(s);
     if ((s === "9" || s === "5") && s !== lastStep && $("auto").checked) {   // 只在「剛進入」停止時關掉；復歸那一拍仍顯示停止步，不能再關   // 停機就停時脈：拍數不再增加，免得看起來像沒停
       clearInterval(autoTimer); $("auto").checked = false; log("連續執行已停止");
@@ -456,16 +491,17 @@ if (typeof document !== "undefined") {
   $("btnEstop").onclick = () => {
     estop = estop ? 0 : 1;
     log(estop ? "按下急停：立刻斷電" : "放開急停（仍要按復歸才會重新開始）");
+    lcd(null, estop ? "按下急停：立刻斷電" : "急停已放開：按 RST 重新開始", !!estop);
     if (estop) { clearInterval(autoTimer); $("auto").checked = false; stepNow().then(() => stepNow()); }   // 當拍斷電，再一拍鎖進 EMSTOP，然後停住
     lamps();
   };
   $("btnStop").onclick = () => {
     stopReq = 1; lamps();
-    log("按下停止：下一拍讀入，做完這一輪才停");
+    log("按下停止：下一拍讀入，做完這一輪才停"); lcd(null, "已按停止：做完這一輪就停");
   };
   $("btnRearm").onclick = () => {
     if (estop) { log("急停還按著：請先放開急停，再按復歸"); return; }
-    rearm = 1; lamps(); log("按下復歸");
+    rearm = 1; lamps(); log("按下復歸"); lcd(null, "已按 RST：下一拍讀入，再一拍回 INIT");
   };
   $("auto").onchange = () => {
     clearInterval(autoTimer);
