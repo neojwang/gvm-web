@@ -31,6 +31,38 @@
   td, th { padding:4px 10px; border-bottom:1px solid #CBBFA8; text-align:left; }
   select, input[type=number] { font:inherit; font-size:15px; padding:6px; border-radius:6px; border:1px solid #CBBFA8; }
   .led.stopped { border-color:#B3261E; box-shadow:0 0 0 6px rgba(179,38,30,.35); }
+
+  /* 操作面板：仿工業指示按鈕（純 CSS 繪製） */
+  .panel { display:flex; flex-wrap:wrap; align-items:flex-start; gap:18px; padding:14px 16px 10px; margin:8px 0; border-radius:10px;
+           background:linear-gradient(180deg,#d9dde2,#b9bfc6); border:1px solid #8d949c; box-shadow: inset 0 1px 0 #fff, 0 2px 6px rgba(0,0,0,.25); }
+  .pb { display:flex; flex-direction:column; align-items:center; gap:6px; font-size:13px; color:#2a2f36; font-weight:700; }
+  .pb button { margin:0; padding:0; cursor:pointer; }
+  .pb button:disabled { opacity:.5; cursor:not-allowed; }
+  .key { width:62px; height:62px; border-radius:10px; border:1px solid #c9c9c9; background:linear-gradient(180deg,#ffffff,#e9e9e9);
+         box-shadow: 0 4px 0 #b5b5b5, 0 6px 10px rgba(0,0,0,.25); display:flex; align-items:center; justify-content:center; }
+  .key:active:not(:disabled) { transform:translateY(3px); box-shadow:0 1px 0 #b5b5b5, 0 2px 4px rgba(0,0,0,.25); }
+  .key .play { width:0; height:0; border-left:24px solid #1f9a2e; border-top:15px solid transparent; border-bottom:15px solid transparent; margin-left:6px; }
+  .key .pause { width:22px; height:28px; border-left:8px solid #111; border-right:8px solid #111; box-sizing:border-box; }
+  .key .stepi { font-size:22px; color:#1f5fbf; font-weight:900; letter-spacing:-2px; }
+  .key .zero { font-size:15px; color:#333; font-weight:900; }
+  .sq { width:66px; height:66px; border-radius:6px; border:4px solid #3a3f45; box-shadow: 0 4px 0 #1f2328, 0 6px 10px rgba(0,0,0,.35);
+        font-weight:900; font-size:16px; letter-spacing:1px; display:flex; align-items:center; justify-content:center; }
+  .sq:active:not(:disabled) { transform:translateY(3px); box-shadow:0 1px 0 #1f2328; }
+  .sq.red    { background:radial-gradient(circle at 40% 35%, #c9453c, #7a1d17 70%); color:#f3d7d4; }
+  .sq.yellow { background:radial-gradient(circle at 40% 35%, #d9c25a, #8a7416 70%); color:#3b3205; }
+  .sq.red.lit    { background:radial-gradient(circle at 40% 35%, #ff8a7e, #ff2a1a 60%, #b3160c); color:#fff; box-shadow:0 0 18px 4px rgba(255,50,30,.8), 0 4px 0 #1f2328; }
+  .sq.yellow.lit { background:radial-gradient(circle at 40% 35%, #fff6b0, #ffd400 60%, #c9a400); color:#3b3205; box-shadow:0 0 18px 4px rgba(255,214,0,.85), 0 4px 0 #1f2328; }
+  .sq.yellow.ask { animation: ask 1s ease-in-out infinite; }
+  @keyframes ask { 50% { box-shadow:0 0 16px 4px rgba(255,214,0,.8), 0 4px 0 #1f2328; } }
+  .estop-box { width:118px; height:118px; border-radius:14px; background:linear-gradient(180deg,#ffd21f,#e9b800); border:1px solid #a88600;
+               box-shadow: 0 3px 8px rgba(0,0,0,.35); display:flex; flex-direction:column; align-items:center; justify-content:center; position:relative; }
+  .estop-box .cap { position:absolute; top:5px; font-size:9px; letter-spacing:1px; color:#1d1d1d; font-weight:900; }
+  .estop-box .ring { width:84px; height:84px; border-radius:50%; background:#f4c400; border:3px solid #b38f00; display:flex; align-items:center; justify-content:center; margin-top:8px; }
+  #btnEstop { width:70px; height:70px; border-radius:50%; border:none; background:radial-gradient(circle at 38% 32%, #ff6b5e, #d1180c 55%, #7d0b04);
+              box-shadow: 0 6px 0 #5c0803, 0 8px 12px rgba(0,0,0,.45); color:#fff; font-size:22px; font-weight:900; }
+  #btnEstop.pressed { transform:translateY(5px); box-shadow:0 1px 0 #5c0803, 0 0 22px 6px rgba(255,40,20,.85); background:radial-gradient(circle at 38% 32%, #ff9d93, #ff2a1a 55%, #a3110a); }
+  .estop-box.on { box-shadow: 0 0 0 4px rgba(255,40,20,.55), 0 0 26px 8px rgba(255,40,20,.55); }
+  .pb small { font-weight:400; color:#4a5058; font-size:11px; }
   #stopBanner.halt { background:#8B4A12; }
   #stopBanner { display:none; margin:6px 0 0; padding:8px 12px; border-radius:8px; background:#B3261E; color:#fff; font-weight:700; font-size:15px; }
   #lcd { position:sticky; top:0; z-index:10; display:flex; justify-content:center; padding:6px 12px; background:transparent; pointer-events:none; }
@@ -43,7 +75,7 @@
 </head>
 <body>
 <header>
-  <h1>GVM 上傳頁｜ESP32 虛擬 FPGA <small style="font-size:0.5em;font-weight:normal">頁面 v0.2.1</small></h1>
+  <h1>GVM 上傳頁｜ESP32 虛擬 FPGA <small style="font-size:0.5em;font-weight:normal">頁面 v0.2.2</small></h1>
   <p>機器人嵌入式系統與電控整合應用｜實作 4。請用 Chrome 或 Edge；需要一條可傳資料的 USB 線。</p>
 </header>
 <div id="lcd" title="點一下跳到完整的通訊紀錄"><div><span id="lcd1">　</span><span id="lcd2">　</span></div></div>
@@ -96,14 +128,21 @@
 <div class="grid2">
 <section>
   <h2>步驟 5　逐拍執行：正常停止與急停</h2>
-  <p class="note">每按一次「走一拍」前進一拍；勾選連續執行則每 300 ms 一拍。
+  <p class="note">每按一次「走一拍」前進一拍；按 ▶ 連續執行（每 300 ms 一拍），再按 ❚❚ 暫停。
   <b>停止</b>：做完這一輪才停，停在 HALT。<b>急停</b>：無條件斷電，按下立刻送出一拍，燈當拍就熄，下一拍鎖進 EMSTOP。
-  進入任一種停止，連續執行都會自動關掉，拍數停住。要重新開始：按「復歸」，再走一拍或勾回連續執行（急停要先放開）。</p>
+  進入任一種停止，連續執行都會自動關掉，拍數停住。要重新開始：按黃色 RST，再走一拍或按 ▶（急停要先再按一次放開）。指示燈：紅 STOP 亮＝已要求停止；RST 呼吸閃＝可以復歸；急停鈕按下會陷下並發紅光。</p>
   <div class="row" style="gap:20px">
     <div class="led" id="led"></div>
     <div>
-      <div class="row"><button id="btnReset" disabled>回到第 0 拍</button><button id="btnStep" disabled>走一拍</button><label><input type="checkbox" id="auto"> 連續執行</label></div>
-      <div class="row"><button id="btnStop" disabled>停止（做完這輪）</button><button id="btnEstop" class="stop" disabled>急停</button><button id="btnRearm" disabled>復歸</button></div>
+      <input type="checkbox" id="auto" hidden>
+      <div class="panel">
+        <div class="pb"><button class="key" id="btnPlay" disabled title="連續執行／暫停"><span class="play" id="playIcon"></span></button>連續執行</div>
+        <div class="pb"><button class="key" id="btnStep" disabled title="走一拍"><span class="stepi">▶|</span></button>走一拍</div>
+        <div class="pb"><button class="key" id="btnReset" disabled title="回到第 0 拍"><span class="zero">0</span></button>回到第 0 拍</div>
+        <div class="pb"><button class="sq red" id="btnStop" disabled title="正常停止：做完這一輪才停">STOP</button>停止<small>做完這輪</small></div>
+        <div class="pb"><button class="sq yellow" id="btnRearm" disabled title="復歸：從 INIT 重新開始">RST</button>復歸<small>從頭開始</small></div>
+        <div class="pb"><div class="estop-box"><span class="cap">EMERGENCY STOP</span><div class="ring"><button id="btnEstop" disabled title="急停：按下斷電，再按一次（旋轉）放開">↻</button></div></div>急停<small id="estopHint">按下斷電</small></div>
+      </div>
       <p class="status" id="tickState">—</p>
       <p id="stopBanner"></p>
     </div>
@@ -193,7 +232,7 @@ if (typeof document !== "undefined") {
   let rxBytes = 0, port = null, reader = null, writer = null, buf = "", waiters = [], lastCsv = "", lastName = "", estop = 0, rearm = 0, autoTimer = null, busy = false;
 
   $("table").value = DEFAULT_TABLE;
-  setTimeout(() => log("頁面 v0.2.1 已載入"), 0);
+  setTimeout(() => log("頁面 v0.2.2 已載入"), 0);
   $("serialSupport").textContent = "serial" in navigator ? "" : "這個瀏覽器不支援 Web Serial，請改用電腦版 Chrome 或 Edge。";
 
   function log(s, dir) {
@@ -208,7 +247,7 @@ if (typeof document !== "undefined") {
     $("connState").textContent = on ? "已連線" : "未連線";
     $("connState").className = "status " + (on ? "ok" : "");
     if (!on) $("loadState").textContent = "";
-    for (const id of ["btnReboot", "btnDisconnect", "btnLoad", "btnRun", "btnReset", "btnStep", "btnEstop", "btnStop", "btnRearm"]) $(id).disabled = !on;
+    for (const id of ["btnReboot", "btnDisconnect", "btnLoad", "btnRun", "btnReset", "btnStep", "btnEstop", "btnStop", "btnRearm", "btnPlay"]) $(id).disabled = !on;
     $("btnConnect").disabled = on;
   }
   async function readLoop() {
@@ -363,8 +402,8 @@ if (typeof document !== "undefined") {
   let sentEstop = 0, sentRearm = 0, sentStop = 0, stopReq = 0, lastStep = "";
   function banner(kind) {
     const b = $("stopBanner");
-    if (kind === "9") { b.className = ""; b.textContent = "急停：已斷電，燈全關，連續執行已停止，拍數停在這一拍。放開急停、按「復歸」，再按「走一拍」或勾回連續執行，從 INIT 重新開始。"; }
-    else if (kind === "5") { b.className = "halt"; b.textContent = "正常停止：這一輪已做完，停在 HALT，連續執行已停止。按「復歸」，再按「走一拍」或勾回連續執行，從 INIT 重新開始。"; }
+    if (kind === "9") { b.className = ""; b.textContent = "急停：已斷電，燈全關，連續執行已停止，拍數停在這一拍。放開急停、按「復歸」，再按「走一拍」或按 ▶ 連續執行，從 INIT 重新開始。"; }
+    else if (kind === "5") { b.className = "halt"; b.textContent = "正常停止：這一輪已做完，停在 HALT，連續執行已停止。按「復歸」，再按「走一拍」或按 ▶ 連續執行，從 INIT 重新開始。"; }
     b.style.display = kind === "9" || kind === "5" ? "block" : "none";
     $("led").classList.toggle("stopped", kind === "9");
   }
@@ -382,39 +421,56 @@ if (typeof document !== "undefined") {
     }
     if (s !== lastStep && (s === "9" || s === "5")) log(`第 ${t} 拍進 ${STEP[s]}` + (s === "9" ? "（急停閂鎖）" : "（本輪做完，正常停止）"));
     lastStep = s;
+    stopLatched = sreg === "1";
+    lamps();
   }
   async function stepOnce() {
     sentEstop = estop; sentRearm = rearm; sentStop = stopReq;
     const r = await request([`TICK ${estop} ${rearm} ${stopReq}`], l => /^\d+,/.test(l) || l.startsWith("ERR"), 4000, true);
-    rearm = 0; $("btnRearm").classList.remove("primary");
-    stopReq = 0; $("btnStop").classList.remove("primary");
+    rearm = 0; stopReq = 0;
     const last = r[r.length - 1];
     if (last.startsWith("ERR")) { log(last); return; }
     showRow(last);
   }
   $("btnStep").onclick = () => guarded(stepOnce);
-  $("btnReset").onclick = () => guarded(async () => { await request(["RESET"], l => l.startsWith("OK reset") || l.startsWith("ERR")); $("tickState").textContent = "第 0 拍"; $("led").style.background = COLORS["0"]; banner(""); lastStep = ""; });
+  $("btnReset").onclick = () => guarded(async () => { await request(["RESET"], l => l.startsWith("OK reset") || l.startsWith("ERR")); $("tickState").textContent = "第 0 拍"; $("led").style.background = COLORS["0"]; banner(""); lastStep = ""; stopLatched = false; lamps(); });
   // 急停：無條件。按下就立刻送一拍（不論是否連續執行），燈當拍就熄（表裡的 KILL ESTOP）
   async function stepNow(tries = 40) {
     while (busy && tries-- > 0) await sleep(25);
     await guarded(stepOnce);
   }
+  // 指示燈：依目前狀態點亮各鍵
+  function lamps() {
+    const halted = lastStep === "5", em = lastStep === "9";
+    $("btnEstop").classList.toggle("pressed", !!estop);
+    $("btnEstop").closest(".estop-box").classList.toggle("on", !!estop);
+    $("estopHint").textContent = estop ? "已按下：再按一次放開" : em ? "已放開，待復歸" : "按下斷電";
+    $("btnStop").classList.toggle("lit", !!stopReq || stopLatched || halted);
+    const r = $("btnRearm");
+    r.classList.toggle("lit", !!rearm);
+    r.classList.toggle("ask", !rearm && !estop && (halted || em));     // 停機且可復歸：黃燈呼吸提示
+    $("playIcon").className = $("auto").checked ? "pause" : "play";
+  }
+  let stopLatched = false;
+  $("btnPlay").onclick = () => { $("auto").checked = !$("auto").checked; $("auto").onchange(); };
   $("btnEstop").onclick = () => {
-    estop = estop ? 0 : 1; $("btnEstop").textContent = estop ? "急停中（再按放開）" : "急停";
+    estop = estop ? 0 : 1;
     log(estop ? "按下急停：立刻斷電" : "放開急停（仍要按復歸才會重新開始）");
     if (estop) { clearInterval(autoTimer); $("auto").checked = false; stepNow().then(() => stepNow()); }   // 當拍斷電，再一拍鎖進 EMSTOP，然後停住
+    lamps();
   };
   $("btnStop").onclick = () => {
-    stopReq = 1; $("btnStop").classList.add("primary");
+    stopReq = 1; lamps();
     log("按下停止：下一拍讀入，做完這一輪才停");
   };
   $("btnRearm").onclick = () => {
     if (estop) { log("急停還按著：請先放開急停，再按復歸"); return; }
-    rearm = 1; $("btnRearm").classList.add("primary"); log("按下復歸");
+    rearm = 1; lamps(); log("按下復歸");
   };
   $("auto").onchange = () => {
     clearInterval(autoTimer);
     if ($("auto").checked) autoTimer = setInterval(() => { if (!busy) guarded(stepOnce); }, 300);
+    lamps();
   };
 }
 </script>
