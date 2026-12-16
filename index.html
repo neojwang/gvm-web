@@ -35,7 +35,7 @@
 </head>
 <body>
 <header>
-  <h1>GVM 上傳頁｜ESP32 虛擬 FPGA</h1>
+  <h1>GVM 上傳頁｜ESP32 虛擬 FPGA <small style="font-size:0.5em;font-weight:normal">頁面 v0.1.3</small></h1>
   <p>機器人嵌入式系統與電控整合應用｜實作 4。請用 Chrome 或 Edge；需要一條可傳資料的 USB 線。</p>
 </header>
 <main>
@@ -163,6 +163,7 @@ if (typeof document !== "undefined") {
   let port = null, reader = null, writer = null, buf = "", waiters = [], lastCsv = "", lastName = "", estop = 0, rearm = 0, autoTimer = null, busy = false;
 
   $("table").value = DEFAULT_TABLE;
+  setTimeout(() => log("頁面 v0.1.3 已載入"), 0);
   $("serialSupport").textContent = "serial" in navigator ? "" : "這個瀏覽器不支援 Web Serial，請改用電腦版 Chrome 或 Edge。";
 
   function log(s, dir) { const el = $("log"); el.textContent += (dir === ">" ? "> " : "") + s + "\n"; el.scrollTop = el.scrollHeight; }
@@ -217,24 +218,36 @@ if (typeof document !== "undefined") {
   }
 
   const sleep = ms => new Promise(r => setTimeout(r, ms));
+  // UART 口的自動重置電路：RTS 拉 EN、DTR 拉 IO0。先放 DTR（IO0 保持高），再用 RTS 脈衝重開，板子就以正常模式開機
+  async function resetBoard() {
+    try {
+      await port.setSignals({ dataTerminalReady: false });
+      await port.setSignals({ requestToSend: true });
+      await sleep(120);
+      await port.setSignals({ requestToSend: false });
+    } catch (_) {}
+    await sleep(1500); buf = "";
+  }
   function showConn(text, cls) { $("connState").textContent = text; $("connState").className = "status " + (cls || ""); }
   $("btnConnect").onclick = () => guarded(async () => {
-    port = await navigator.serial.requestPort();
-    await port.open({ baudRate: 115200 });
+    const chosen = await navigator.serial.requestPort();
+    if (port) await closePort();
+    port = chosen;
+    try { await port.open({ baudRate: 115200 }); }
+    catch (e) {
+      if (!/already open/i.test(e.message)) throw e;
+      try { await port.close(); } catch (_) {}
+      await port.open({ baudRate: 115200 });
+    }
     const info = port.getInfo ? port.getInfo() : {};
     const nativeUsb = info.usbVendorId === 0x303A;   // Espressif 原生 USB 口：重置會讓序列埠消失，所以不重置
     reader = port.readable.getReader(); writer = port.writable.getWriter();
-    readLoop();
+    readDone = readLoop();
     setConnected(true);
     showConn("連線中，等板子開機…");
     if (!nativeUsb) {
       // 經 USB 轉接晶片（UART 口）：先讓板子正常重開一次，清掉燒錄工具留下的下載模式
-      try {
-        await port.setSignals({ dataTerminalReady: false, requestToSend: true });
-        await sleep(120);
-        await port.setSignals({ dataTerminalReady: false, requestToSend: false });
-      } catch (_) {}
-      await sleep(1500);
+      await resetBoard();
     } else {
       await sleep(300);
     }
@@ -244,14 +257,25 @@ if (typeof document !== "undefined") {
         const r = await request(["HELLO"], l => l.startsWith("GVM1"), 2500);
         showConn("已連線：" + r[r.length - 1], "ok");
         return;
-      } catch (_) { log("（第 " + (i + 1) + " 次沒有回應）"); }
+      } catch (_) {
+        log("（第 " + (i + 1) + " 次沒有回應）");
+        if (!nativeUsb && i === 0) { log("（再重開一次板子）"); await resetBoard(); }
+      }
     }
     showConn("板子沒有回應：請按板上 EN（或 RST）鍵，再按「中斷連線」、「連線」", "bad");
   });
-  $("btnDisconnect").onclick = async () => {
+  let readDone = null;
+  async function closePort() {
     clearInterval(autoTimer); $("auto").checked = false;
-    try { await reader.cancel(); reader.releaseLock(); writer.releaseLock(); await port.close(); } catch (_) {}
-    port = null; setConnected(false); log("已中斷連線");
+    if (reader) { try { await reader.cancel(); } catch (_) {} }
+    if (readDone) { try { await readDone; } catch (_) {} }
+    if (reader) { try { reader.releaseLock(); } catch (_) {} }
+    if (writer) { try { writer.releaseLock(); } catch (_) {} }
+    if (port) { try { await port.close(); } catch (_) {} }
+    reader = writer = null; readDone = null; waiters = []; buf = "";
+  }
+  $("btnDisconnect").onclick = async () => {
+    await closePort(); port = null; busy = false; setConnected(false); log("已中斷連線");
   };
   $("btnRestore").onclick = () => { $("table").value = DEFAULT_TABLE; };
   $("btnLoad").onclick = () => guarded(async () => {
