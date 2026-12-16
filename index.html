@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GVM 上傳頁｜ESP32 虛擬 FPGA</title>
+<script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
+<style>
+  :root { --night:#15223A; --cream:#F3EADC; --card:#E8DCC6; --teal:#2E6670; --rust:#8B4A12; --amber:#D8913A; --ink:#1E2B3A; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", Arial, sans-serif; background:var(--cream); color:var(--ink); }
+  header { background:var(--night); color:var(--cream); padding:20px 28px; }
+  header h1 { margin:0 0 4px; font-size:26px; }
+  header p { margin:0; color:#BFD0DE; font-size:15px; }
+  main { max-width:1100px; margin:0 auto; padding:20px 24px 48px; display:grid; gap:18px; }
+  section { background:#FBF5EA; border-top:6px solid var(--teal); border-radius:0 0 12px 12px; padding:16px 20px 20px; }
+  h2 { margin:0 0 10px; font-size:20px; color:var(--rust); }
+  p.note { margin:6px 0; font-size:14px; color:#4A4A48; line-height:1.6; }
+  button { font:inherit; font-size:15px; padding:8px 14px; border-radius:8px; border:2px solid var(--teal); background:#fff; color:var(--teal); cursor:pointer; margin:4px 6px 4px 0; }
+  button.primary { background:var(--teal); color:#fff; }
+  button.stop { border-color:#B3261E; background:#B3261E; color:#fff; }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  .row { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+  textarea { width:100%; height:220px; font-family: Menlo, Consolas, monospace; font-size:13px; border:1px solid #CBBFA8; border-radius:8px; padding:8px; }
+  pre#log { height:260px; overflow:auto; background:#111a2b; color:#d9e2ea; font-size:13px; padding:10px; border-radius:8px; margin:0; white-space:pre-wrap; }
+  .grid2 { display:grid; grid-template-columns: 1fr 1fr; gap:18px; }
+  .led { width:96px; height:96px; border-radius:50%; background:#2b2b2b; border:4px solid #0d1524; transition:background .05s; }
+  .status { font-size:15px; font-weight:700; }
+  .ok { color:#1f7a3a; } .bad { color:#B3261E; }
+  table { border-collapse:collapse; font-size:14px; }
+  td, th { padding:4px 10px; border-bottom:1px solid #CBBFA8; text-align:left; }
+  select, input[type=number] { font:inherit; font-size:15px; padding:6px; border-radius:6px; border:1px solid #CBBFA8; }
+  @media (max-width: 820px) { .grid2 { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>GVM 上傳頁｜ESP32 虛擬 FPGA</h1>
+  <p>機器人嵌入式系統與電控整合應用｜實作 4。請用 Chrome 或 Edge；需要一條可傳資料的 USB 線。</p>
+</header>
+<main>
+
+<section>
+  <h2>步驟 1　燒錄 GVM 韌體（每片板子只要一次）</h2>
+  <p class="note">按下按鈕，選擇開發板的序列埠。網頁會自動辨認 ESP32-S3 或 ESP32，燒入對應的韌體，約 30 秒。燒錄前請先按下方的「中斷連線」。</p>
+  <esp-web-install-button manifest="manifest.json"><button slot="activate" class="primary">燒錄 GVM 韌體</button></esp-web-install-button>
+  <p class="note" id="serialSupport"></p>
+</section>
+
+<section>
+  <h2>步驟 2　連線</h2>
+  <div class="row">
+    <button id="btnConnect" class="primary">連線</button>
+    <button id="btnDisconnect" disabled>中斷連線</button>
+    <span id="connState" class="status">未連線</span>
+  </div>
+  <p class="note">連線後會送出 HELLO，板子回 <code>GVM1 ESP32-S3 v0.1</code> 或 <code>GVM1 ESP32 v0.1</code>。</p>
+</section>
+
+<div class="grid2">
+<section>
+  <h2>步驟 3　上傳 GRAFCET 表</h2>
+  <p class="note">預設是實作 1 匯出的那一張。GVM 會先檢查格式：不合格就回報錯誤行號，並保留原本的表。</p>
+  <textarea id="table" spellcheck="false"></textarea>
+  <div class="row"><button id="btnLoad" disabled>上傳表</button><button id="btnRestore">還原預設表</button><span id="loadState" class="status"></span></div>
+</section>
+
+<section>
+  <h2>步驟 4　定時執行並比對</h2>
+  <div class="row">
+    <label>向量 <select id="vecSel"><option value="V1">V1（不按急停，130 拍）</option><option value="V2">V2（第 40–42 拍急停，180 拍）</option></select></label>
+    <label>每拍 <input id="period" type="number" value="1000" min="50" max="1000000" step="50" style="width:110px"> µs</label>
+  </div>
+  <div class="row"><button id="btnRun" class="primary" disabled>執行</button><button id="btnSave" disabled>下載板上步序檔</button></div>
+  <table>
+    <tr><th>項目</th><th>結果</th></tr>
+    <tr><td>板上 DNA32</td><td id="rDna">—</td></tr>
+    <tr><td>網頁重算 DNA32</td><td id="rMine">—</td></tr>
+    <tr><td>Python、C++、VHDL 的 DNA32</td><td id="rRef">—</td></tr>
+    <tr><td>判定</td><td id="rVerdict">—</td></tr>
+    <tr><td>每拍延遲</td><td id="rLate">—</td></tr>
+  </table>
+  <p class="note">下載的步序檔（board_trace_V1.csv 等）上傳到 Colab，就能和三條臂一起並排播放。</p>
+</section>
+</div>
+
+<div class="grid2">
+<section>
+  <h2>步驟 5　逐拍執行與急停</h2>
+  <p class="note">每按一次「走一拍」前進一拍；勾選連續執行則每 300 ms 一拍。按下急停，下一拍就進 STOP；放開急停再按復歸，回到 INIT。</p>
+  <div class="row" style="gap:20px">
+    <div class="led" id="led"></div>
+    <div>
+      <div class="row"><button id="btnReset" disabled>回到第 0 拍</button><button id="btnStep" disabled>走一拍</button><label><input type="checkbox" id="auto"> 連續執行</label></div>
+      <div class="row"><button id="btnEstop" class="stop" disabled>急停</button><button id="btnRearm" disabled>復歸</button></div>
+      <p class="status" id="tickState">—</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>通訊紀錄</h2>
+  <pre id="log"></pre>
+</section>
+</div>
+
+</main>
+<script>
+"use strict";
+const DEFAULT_TABLE = `# GVM1 GRAFCET table: RGB LED, 10 rounds, round n blinks n times (55 blinks)
+GVM1
+REG n k
+IN ESTOP RESET
+STEP 0 INIT OFF
+STEP 1 ON COLOR n
+STEP 2 GAP OFF
+STEP 3 NEXT OFF
+STEP 4 DONE OFF
+STEP 9 STOP OFF
+INITIAL 0
+# from to condition [: operations]
+T * 9 ESTOP==1
+T 9 0 RESET==1
+T 0 1 TRUE : n=1 k=0
+T 1 2 TRUE : k=k+1
+T 2 1 k<n
+T 2 3 k>=n : n=n+1 k=0
+T 3 1 n<=10
+T 3 4 n>10
+END`;
+const REF_DNA = { V1: "A937A17B", V2: "6C261A1A" };   // Python、C++、VHDL 三條臂的結果
+
+// ---------- 純函式（可在 Node 測試） ----------
+function makeVectors(name) {
+  const v = [];
+  if (name === "V1") for (let t = 0; t < 130; t++) v.push([0, 0]);
+  else for (let t = 0; t < 180; t++) v.push([t >= 40 && t <= 42 ? 1 : 0, t === 46 ? 1 : 0]);
+  return v;
+}
+const CRC_TABLE = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function dna32(text) {
+  const bytes = new TextEncoder().encode(text);
+  let c = 0xFFFFFFFF;
+  for (const b of bytes) c = CRC_TABLE[(c ^ b) & 0xFF] ^ (c >>> 8);
+  return ((c ^ 0xFFFFFFFF) >>> 0).toString(16).toUpperCase().padStart(8, "0");
+}
+function parseRun(lines) {
+  const i = lines.indexOf("tick,step,n,k,led");
+  if (i < 0) throw new Error("回覆裡找不到步序表頭");
+  const rows = [];
+  for (let j = i; j < lines.length && !lines[j].startsWith("DNA32"); j++) rows.push(lines[j]);
+  const dna = (lines.find(l => l.startsWith("DNA32")) || "").split(" ")[1] || "";
+  const late = lines.find(l => l.startsWith("LATENESS_US")) || "";
+  return { csv: rows.join("\n") + "\n", dna, late };
+}
+if (typeof module !== "undefined") module.exports = { makeVectors, dna32, parseRun, DEFAULT_TABLE, REF_DNA };
+
+// ---------- 瀏覽器端 ----------
+if (typeof document !== "undefined") {
+  const $ = id => document.getElementById(id);
+  const COLORS = { "0": "#2b2b2b", R: "#e63946", G: "#2a9d3f", B: "#2f6fdf" };
+  const STEP = { 0: "INIT", 1: "ON", 2: "GAP", 3: "NEXT", 4: "DONE", 9: "STOP" };
+  let port = null, reader = null, writer = null, buf = "", waiters = [], lastCsv = "", lastName = "", estop = 0, rearm = 0, autoTimer = null, busy = false;
+
+  $("table").value = DEFAULT_TABLE;
+  $("serialSupport").textContent = "serial" in navigator ? "" : "這個瀏覽器不支援 Web Serial，請改用電腦版 Chrome 或 Edge。";
+
+  function log(s, dir) { const el = $("log"); el.textContent += (dir === ">" ? "> " : "") + s + "\n"; el.scrollTop = el.scrollHeight; }
+  function setConnected(on) {
+    $("connState").textContent = on ? "已連線" : "未連線";
+    $("connState").className = "status " + (on ? "ok" : "");
+    for (const id of ["btnDisconnect", "btnLoad", "btnRun", "btnReset", "btnStep", "btnEstop", "btnRearm"]) $(id).disabled = !on;
+    $("btnConnect").disabled = on;
+  }
+  async function readLoop() {
+    const dec = new TextDecoder();
+    try {
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        let k;
+        while ((k = buf.indexOf("\n")) >= 0) {
+          const line = buf.slice(0, k).replace(/\r$/, ""); buf = buf.slice(k + 1);
+          if (!line) continue;
+          for (const w of [...waiters]) w(line);
+        }
+      }
+    } catch (e) { log("讀取中斷：" + e.message); }
+  }
+  async function send(lines) {
+    const enc = new TextEncoder();
+    for (const l of lines) await writer.write(enc.encode(l + "\n"));
+  }
+  // 送出命令，收集回覆直到 done(line) 為真
+  function request(lines, done, timeoutMs = 15000, quiet = false) {
+    return new Promise(async (resolve, reject) => {
+      const got = [];
+      const w = line => { got.push(line); if (!quiet) log(line); if (done(line)) { finish(); resolve(got); } };
+      const finish = () => { waiters = waiters.filter(x => x !== w); clearTimeout(timer); };
+      const timer = setTimeout(() => { finish(); reject(new Error("板子沒有回應（逾時）")); }, timeoutMs);
+      waiters.push(w);
+      if (!quiet) for (const l of lines.length > 3 ? [lines[0] + `（共 ${lines.length} 行）`] : lines) log(l, ">");
+      try { await send(lines); } catch (e) { finish(); reject(e); }
+    });
+  }
+  async function guarded(fn) {
+    if (busy) return; busy = true;
+    try { await fn(); } catch (e) { log("錯誤：" + e.message); } finally { busy = false; }
+  }
+
+  $("btnConnect").onclick = () => guarded(async () => {
+    port = await navigator.serial.requestPort();
+    await port.open({ baudRate: 115200 });
+    try { await port.setSignals({ dataTerminalReady: false, requestToSend: false }); } catch (_) {}
+    reader = port.readable.getReader(); writer = port.writable.getWriter();
+    readLoop();
+    setConnected(true);
+    await new Promise(r => setTimeout(r, 300));
+    await request(["HELLO"], l => l.startsWith("GVM1"), 4000);
+  });
+  $("btnDisconnect").onclick = async () => {
+    clearInterval(autoTimer); $("auto").checked = false;
+    try { await reader.cancel(); reader.releaseLock(); writer.releaseLock(); await port.close(); } catch (_) {}
+    port = null; setConnected(false); log("已中斷連線");
+  };
+  $("btnRestore").onclick = () => { $("table").value = DEFAULT_TABLE; };
+  $("btnLoad").onclick = () => guarded(async () => {
+    const lines = $("table").value.replace(/\r/g, "").split("\n");
+    if (!lines.some(l => l.trim() === "END")) lines.push("END");
+    const r = await request(["LOAD", ...lines], l => l.startsWith("OK steps") || l.startsWith("REJECT"));
+    const last = r[r.length - 1];
+    $("loadState").textContent = last.startsWith("OK") ? "已載入" : "被擋下：" + last.replace(/^REJECT /, "");
+    $("loadState").className = "status " + (last.startsWith("OK") ? "ok" : "bad");
+  });
+  $("btnRun").onclick = () => guarded(async () => {
+    const name = $("vecSel").value, period = Math.max(50, Math.min(1000000, +$("period").value || 1000));
+    const vec = makeVectors(name);
+    const ack = await request(["VEC", ...vec.map(v => v.join(" ")), "VEND"], l => l.startsWith("OK vectors") || l.startsWith("ERR"));
+    if (!ack[ack.length - 1].startsWith("OK")) return;
+    log(`> RUN ${period}`);
+    const lines = await request([`RUN ${period}`], l => l === "DONE" || l.startsWith("ERR"), 15000 + vec.length * period / 1000, true);
+    if (lines[lines.length - 1].startsWith("ERR")) { log(lines[lines.length - 1]); return; }
+    const r = parseRun(lines);
+    log(`（收到 ${vec.length} 拍步序）`); log("DNA32 " + r.dna); log(r.late);
+    const mine = dna32(r.csv);
+    lastCsv = r.csv; lastName = name;
+    $("rDna").textContent = r.dna; $("rMine").textContent = mine; $("rRef").textContent = REF_DNA[name];
+    const ok = r.dna === REF_DNA[name] && mine === r.dna;
+    $("rVerdict").innerHTML = ok ? '<span class="ok">與三條臂逐拍一致</span>' : '<span class="bad">不一致：下載步序檔，在 Colab 找第一個不一致的拍</span>';
+    $("rLate").textContent = r.late.replace("LATENESS_US ", "");
+    $("btnSave").disabled = false;
+  });
+  $("btnSave").onclick = () => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([lastCsv], { type: "text/csv" }));
+    a.download = `board_trace_${lastName}.csv`; a.click();
+  };
+  function showRow(line) {
+    const [t, s, n, k, c] = line.split(",");
+    $("led").style.background = COLORS[c] || COLORS["0"];
+    $("tickState").textContent = `第 ${t} 拍　${STEP[s] || s}　n=${n}　k=${k}` + (estop ? "　（急停按下）" : "");
+  }
+  async function stepOnce() {
+    const r = await request([`TICK ${estop} ${rearm}`], l => /^\d+,/.test(l) || l.startsWith("ERR"), 4000, true);
+    rearm = 0; $("btnRearm").classList.remove("primary");
+    const last = r[r.length - 1];
+    if (last.startsWith("ERR")) { log(last); return; }
+    showRow(last);
+  }
+  $("btnStep").onclick = () => guarded(stepOnce);
+  $("btnReset").onclick = () => guarded(async () => { await request(["RESET"], l => l.startsWith("OK reset") || l.startsWith("ERR")); $("tickState").textContent = "第 0 拍"; $("led").style.background = COLORS["0"]; });
+  $("btnEstop").onclick = () => { estop = estop ? 0 : 1; $("btnEstop").textContent = estop ? "急停中（再按放開）" : "急停"; };
+  $("btnRearm").onclick = () => { rearm = 1; $("btnRearm").classList.add("primary"); };
+  $("auto").onchange = () => {
+    clearInterval(autoTimer);
+    if ($("auto").checked) autoTimer = setInterval(() => { if (!busy) guarded(stepOnce); }, 300);
+  };
+}
+</script>
+</body>
+</html>
