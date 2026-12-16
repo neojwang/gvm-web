@@ -30,14 +30,19 @@
   table { border-collapse:collapse; font-size:14px; }
   td, th { padding:4px 10px; border-bottom:1px solid #CBBFA8; text-align:left; }
   select, input[type=number] { font:inherit; font-size:15px; padding:6px; border-radius:6px; border:1px solid #CBBFA8; }
+  #lcd { position:sticky; top:0; z-index:10; background:#0d1524; padding:6px 28px; border-bottom:2px solid var(--amber); cursor:pointer; }
+  #lcd div { max-width:1100px; margin:0 auto; background:#9fbf6a; color:#1c2a10; font-family: Menlo, Consolas, monospace; font-size:15px; line-height:1.45; padding:4px 12px; border-radius:4px; box-shadow: inset 0 0 6px rgba(0,0,0,.45); }
+  #lcd span { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-height:1.45em; }
+  #lcd span.err { color:#7a0f0a; font-weight:700; }
   @media (max-width: 820px) { .grid2 { grid-template-columns:1fr; } }
 </style>
 </head>
 <body>
 <header>
-  <h1>GVM 上傳頁｜ESP32 虛擬 FPGA <small style="font-size:0.5em;font-weight:normal">頁面 v0.1.3</small></h1>
+  <h1>GVM 上傳頁｜ESP32 虛擬 FPGA <small style="font-size:0.5em;font-weight:normal">頁面 v0.1.4</small></h1>
   <p>機器人嵌入式系統與電控整合應用｜實作 4。請用 Chrome 或 Edge；需要一條可傳資料的 USB 線。</p>
 </header>
+<div id="lcd" title="點一下跳到完整的通訊紀錄"><div><span id="lcd1">　</span><span id="lcd2">　</span></div></div>
 <main>
 
 <section>
@@ -163,10 +168,17 @@ if (typeof document !== "undefined") {
   let port = null, reader = null, writer = null, buf = "", waiters = [], lastCsv = "", lastName = "", estop = 0, rearm = 0, autoTimer = null, busy = false;
 
   $("table").value = DEFAULT_TABLE;
-  setTimeout(() => log("頁面 v0.1.3 已載入"), 0);
+  setTimeout(() => log("頁面 v0.1.4 已載入"), 0);
   $("serialSupport").textContent = "serial" in navigator ? "" : "這個瀏覽器不支援 Web Serial，請改用電腦版 Chrome 或 Edge。";
 
-  function log(s, dir) { const el = $("log"); el.textContent += (dir === ">" ? "> " : "") + s + "\n"; el.scrollTop = el.scrollHeight; }
+  function log(s, dir) {
+    const t = (dir === ">" ? "> " : "") + s;
+    const el = $("log"); el.textContent += t + "\n"; el.scrollTop = el.scrollHeight;
+    // 置頂兩行液晶：永遠顯示最後兩行
+    const a = $("lcd1"), b = $("lcd2");
+    a.textContent = b.textContent; a.className = b.className;
+    b.textContent = t; b.className = /錯誤|沒有回應|REJECT|ERR/.test(t) ? "err" : "";
+  }
   function setConnected(on) {
     $("connState").textContent = on ? "已連線" : "未連線";
     $("connState").className = "status " + (on ? "ok" : "");
