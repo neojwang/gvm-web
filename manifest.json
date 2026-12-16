@@ -1,9 +1,9 @@
 {
   "name": "GVM（GRAFCET Virtual Machine）",
-  "version": "0.1.1",
+  "version": "0.2",
   "new_install_prompt_erase": false,
   "builds": [
-    { "chipFamily": "ESP32-S3", "parts": [ { "path": "gvm_v0.1.1_ESP32-S3_merged.bin", "offset": 0 } ] },
-    { "chipFamily": "ESP32",    "parts": [ { "path": "gvm_v0.1.1_ESP32_merged.bin",    "offset": 0 } ] }
+    { "chipFamily": "ESP32-S3", "parts": [ { "path": "gvm_v0.2_ESP32-S3_merged.bin", "offset": 0 } ] },
+    { "chipFamily": "ESP32",    "parts": [ { "path": "gvm_v0.2_ESP32_merged.bin",    "offset": 0 } ] }
   ]
 }

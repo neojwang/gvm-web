@@ -31,6 +31,7 @@
   td, th { padding:4px 10px; border-bottom:1px solid #CBBFA8; text-align:left; }
   select, input[type=number] { font:inherit; font-size:15px; padding:6px; border-radius:6px; border:1px solid #CBBFA8; }
   .led.stopped { border-color:#B3261E; box-shadow:0 0 0 6px rgba(179,38,30,.35); }
+  #stopBanner.halt { background:#8B4A12; }
   #stopBanner { display:none; margin:6px 0 0; padding:8px 12px; border-radius:8px; background:#B3261E; color:#fff; font-weight:700; font-size:15px; }
   #lcd { position:sticky; top:0; z-index:10; display:flex; justify-content:center; padding:6px 12px; background:transparent; pointer-events:none; }
   /* 仿 2 行字元液晶模組：黑色外框＋黃綠底，寬度固定，不隨螢幕拉長 */
@@ -42,7 +43,7 @@
 </head>
 <body>
 <header>
-  <h1>GVM 上傳頁｜ESP32 虛擬 FPGA <small style="font-size:0.5em;font-weight:normal">頁面 v0.1.7</small></h1>
+  <h1>GVM 上傳頁｜ESP32 虛擬 FPGA <small style="font-size:0.5em;font-weight:normal">頁面 v0.2.0</small></h1>
   <p>機器人嵌入式系統與電控整合應用｜實作 4。請用 Chrome 或 Edge；需要一條可傳資料的 USB 線。</p>
 </header>
 <div id="lcd" title="點一下跳到完整的通訊紀錄"><div><span id="lcd1">　</span><span id="lcd2">　</span></div></div>
@@ -62,7 +63,7 @@
     <button id="btnDisconnect" disabled>中斷連線</button><button id="btnReboot" disabled>重開板子</button>
     <span id="connState" class="status">未連線</span>
   </div>
-  <p class="note">連線時網頁先直接問板子，沒回應才讓板子重開再問；正常會回 <code>GVM1 ESP32-S3 v0.1</code> 或 <code>GVM1 ESP32 v0.1</code>。如果剛剛打開過燒錄視窗卻沒燒錄，板子可能停在下載模式：按一下板上 EN（或 RST）鍵再連線。</p>
+  <p class="note">連線時網頁先直接問板子，沒回應才讓板子重開再問；正常會回 <code>GVM1 ESP32-S3 v0.2</code> 或 <code>GVM1 ESP32 v0.2</code>。如果剛剛打開過燒錄視窗卻沒燒錄，板子可能停在下載模式：按一下板上 EN（或 RST）鍵再連線。</p>
 </section>
 
 <div class="grid2">
@@ -76,7 +77,7 @@
 <section>
   <h2>步驟 4　定時執行並比對</h2>
   <div class="row">
-    <label>向量 <select id="vecSel"><option value="V1">V1（不按急停，130 拍）</option><option value="V2">V2（第 40–42 拍急停，180 拍）</option></select></label>
+    <label>向量 <select id="vecSel"><option value="V1">V1（不按任何鈕，130 拍）</option><option value="V2">V2（第 40 拍急停，180 拍）</option><option value="V3">V3（第 20 拍正常停止，200 拍）</option></select></label>
     <label>每拍 <input id="period" type="number" value="1000" min="50" max="1000000" step="50" style="width:110px"> µs</label>
   </div>
   <div class="row"><button id="btnRun" class="primary" disabled>執行</button><button id="btnSave" disabled>下載板上步序檔</button></div>
@@ -94,15 +95,17 @@
 
 <div class="grid2">
 <section>
-  <h2>步驟 5　逐拍執行與急停</h2>
-  <p class="note">每按一次「走一拍」前進一拍；勾選連續執行則每 300 ms 一拍。急停和復歸都是在「這一拍」讀進去，狀態到「下一拍」才改變（兩段式更新，和 FPGA 一樣）。按下急停後再走一拍會看到「已讀入」，再走一拍就進 STOP；放開急停、按復歸、再走兩拍，回到 INIT。</p>
+  <h2>步驟 5　逐拍執行：正常停止與急停</h2>
+  <p class="note">每按一次「走一拍」前進一拍；勾選連續執行則每 300 ms 一拍。
+  <b>停止</b>：做完這一輪才停，停在 HALT。<b>急停</b>：無條件斷電，按下立刻送出一拍，燈當拍就熄，下一拍鎖進 EMSTOP。
+  兩者都要按「復歸」從頭開始（急停要先放開）。</p>
   <div class="row" style="gap:20px">
     <div class="led" id="led"></div>
     <div>
       <div class="row"><button id="btnReset" disabled>回到第 0 拍</button><button id="btnStep" disabled>走一拍</button><label><input type="checkbox" id="auto"> 連續執行</label></div>
-      <div class="row"><button id="btnEstop" class="stop" disabled>急停</button><button id="btnRearm" disabled>復歸</button></div>
+      <div class="row"><button id="btnStop" disabled>停止（做完這輪）</button><button id="btnEstop" class="stop" disabled>急停</button><button id="btnRearm" disabled>復歸</button></div>
       <p class="status" id="tickState">—</p>
-      <p id="stopBanner">已停機：急停閂鎖，燈全關。時脈照走（和 PLC 一樣持續掃描），但不會再閃。放開急停、按「復歸」，再走一拍才回到 INIT。</p>
+      <p id="stopBanner"></p>
     </div>
   </div>
 </section>
@@ -116,34 +119,52 @@
 </main>
 <script>
 "use strict";
-const DEFAULT_TABLE = `# GVM1 GRAFCET table: RGB LED, 10 rounds, round n blinks n times (55 blinks)
+const DEFAULT_TABLE = `# GVM1 GRAFCET table v2: RGB LED, 10 rounds, round n blinks n times (55 blinks)
+# Two kinds of stop:
+#   STOP  (cycle stop)     : finish the current round, then wait in HALT; RESET restarts from INIT
+#   ESTOP (emergency stop) : LED off in the SAME tick (KILL), latch in EMSTOP; release + RESET restarts from INIT
+# Semantics (two-phase update, like FPGA registers):
+#   each tick: read current step, registers and inputs;
+#   take the FIRST transition (file order) whose source matches and whose condition is true;
+#   all register operations read the OLD values; then step and registers change together.
+#   "*" as source means every step. No transition true => stay.
+#   KILL in    : output is OFF in any tick where input in==1 (same tick, no state change needed)
+#   LATCH r in : after the transition, r=1 if input in==1 (remembers a short button press)
 GVM1
-REG n k
-IN ESTOP RESET
+REG n k s
+IN ESTOP RESET STOP
+KILL ESTOP
+LATCH s STOP
 STEP 0 INIT OFF
 STEP 1 ON COLOR n
 STEP 2 GAP OFF
 STEP 3 NEXT OFF
 STEP 4 DONE OFF
-STEP 9 STOP OFF
+STEP 5 HALT OFF
+STEP 9 EMSTOP OFF
 INITIAL 0
 # from to condition [: operations]
 T * 9 ESTOP==1
-T 9 0 RESET==1
+T 9 0 RESET==1 : s=0
+T 5 0 RESET==1 : s=0
 T 0 1 TRUE : n=1 k=0
 T 1 2 TRUE : k=k+1
 T 2 1 k<n
 T 2 3 k>=n : n=n+1 k=0
+T 3 5 STOP==1
+T 3 5 s==1
 T 3 1 n<=10
 T 3 4 n>10
 END`;
-const REF_DNA = { V1: "A937A17B", V2: "6C261A1A" };   // Python、C++、VHDL 三條臂的結果
+const REF_DNA = { V1: "F16CCE28", V2: "388D2826", V3: "4AE53333" };   // Python、C++、VHDL 三條臂的結果
 
 // ---------- 純函式（可在 Node 測試） ----------
+// 每拍三個輸入，順序同表的 IN 行：ESTOP RESET STOP
 function makeVectors(name) {
   const v = [];
-  if (name === "V1") for (let t = 0; t < 130; t++) v.push([0, 0]);
-  else for (let t = 0; t < 180; t++) v.push([t >= 40 && t <= 42 ? 1 : 0, t === 46 ? 1 : 0]);
+  if (name === "V1") for (let t = 0; t < 130; t++) v.push([0, 0, 0]);
+  else if (name === "V2") for (let t = 0; t < 180; t++) v.push([t >= 40 && t <= 42 ? 1 : 0, t === 46 ? 1 : 0, 0]);
+  else for (let t = 0; t < 200; t++) v.push([0, t === 60 ? 1 : 0, t === 20 ? 1 : 0]);
   return v;
 }
 const CRC_TABLE = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
@@ -154,7 +175,7 @@ function dna32(text) {
   return ((c ^ 0xFFFFFFFF) >>> 0).toString(16).toUpperCase().padStart(8, "0");
 }
 function parseRun(lines) {
-  const i = lines.indexOf("tick,step,n,k,led");
+  const i = lines.findIndex(l => l.startsWith("tick,step,"));
   if (i < 0) throw new Error("回覆裡找不到步序表頭");
   const rows = [];
   for (let j = i; j < lines.length && !lines[j].startsWith("DNA32"); j++) rows.push(lines[j]);
@@ -168,11 +189,11 @@ if (typeof module !== "undefined") module.exports = { makeVectors, dna32, parseR
 if (typeof document !== "undefined") {
   const $ = id => document.getElementById(id);
   const COLORS = { "0": "#2b2b2b", R: "#e63946", G: "#2a9d3f", B: "#2f6fdf" };
-  const STEP = { 0: "INIT", 1: "ON", 2: "GAP", 3: "NEXT", 4: "DONE", 9: "STOP" };
+  const STEP = { 0: "INIT", 1: "ON", 2: "GAP", 3: "NEXT", 4: "DONE", 5: "HALT", 9: "EMSTOP" };
   let rxBytes = 0, port = null, reader = null, writer = null, buf = "", waiters = [], lastCsv = "", lastName = "", estop = 0, rearm = 0, autoTimer = null, busy = false;
 
   $("table").value = DEFAULT_TABLE;
-  setTimeout(() => log("頁面 v0.1.7 已載入"), 0);
+  setTimeout(() => log("頁面 v0.2.0 已載入"), 0);
   $("serialSupport").textContent = "serial" in navigator ? "" : "這個瀏覽器不支援 Web Serial，請改用電腦版 Chrome 或 Edge。";
 
   function log(s, dir) {
@@ -187,7 +208,7 @@ if (typeof document !== "undefined") {
     $("connState").textContent = on ? "已連線" : "未連線";
     $("connState").className = "status " + (on ? "ok" : "");
     if (!on) $("loadState").textContent = "";
-    for (const id of ["btnReboot", "btnDisconnect", "btnLoad", "btnRun", "btnReset", "btnStep", "btnEstop", "btnRearm"]) $(id).disabled = !on;
+    for (const id of ["btnReboot", "btnDisconnect", "btnLoad", "btnRun", "btnReset", "btnStep", "btnEstop", "btnStop", "btnRearm"]) $(id).disabled = !on;
     $("btnConnect").disabled = on;
   }
   async function readLoop() {
@@ -277,7 +298,9 @@ if (typeof document !== "undefined") {
       const before = rxBytes;
       try {
         const r = await request(["", "HELLO"], l => l.startsWith("GVM1"), 2500);
-        showConn("已連線：" + r[r.length - 1], "ok");
+        const hello = r[r.length - 1];
+        showConn("已連線：" + hello, "ok");
+        if (!/v0\.2\b/.test(hello)) log("注意：板上韌體不是 v0.2，讀不懂新表的 KILL、LATCH。請先在步驟 1 燒錄 v0.2，再重新連線。");
         return;
       } catch (_) {
         log(`（第 ${i + 1} 次沒有回應；這段時間收到 ${rxBytes - before} 位元組）`);
@@ -337,33 +360,50 @@ if (typeof document !== "undefined") {
     a.href = URL.createObjectURL(new Blob([lastCsv], { type: "text/csv" }));
     a.download = `board_trace_${lastName}.csv`; a.click();
   };
-  let sentEstop = 0, sentRearm = 0, wasStopped = false;
+  let sentEstop = 0, sentRearm = 0, sentStop = 0, stopReq = 0, lastStep = "";
+  function banner(kind) {
+    const b = $("stopBanner");
+    if (kind === "9") { b.className = ""; b.textContent = "急停：已斷電，燈全關。時脈照走（和 PLC 一樣持續掃描），但不會再動作。放開急停、按「復歸」，從 INIT 重新開始。"; }
+    else if (kind === "5") { b.className = "halt"; b.textContent = "正常停止：這一輪已做完，停在 HALT。按「復歸」從 INIT 重新開始。"; }
+    b.style.display = kind === "9" || kind === "5" ? "block" : "none";
+    $("led").classList.toggle("stopped", kind === "9");
+  }
   function showRow(line) {
-    const [t, s, n, k, c] = line.split(",");
+    const f = line.split(",");
+    const t = f[0], s = f[1], n = f[2], k = f[3], c = f[f.length - 1], sreg = f.length > 5 ? f[4] : "0";
     $("led").style.background = COLORS[c] || COLORS["0"];
-    const note = sentEstop ? "　（急停已讀入，下一拍進 STOP）" : sentRearm ? "　（復歸已讀入，下一拍回 INIT）" : "";
+    const note = sentEstop ? (s === "9" ? "" : "　（急停：這一拍已斷電，下一拍鎖進 EMSTOP）")
+               : sentRearm ? "　（復歸已讀入，下一拍回 INIT）"
+               : (sentStop || sreg === "1") && s !== "5" ? "　（已按停止：做完這一輪就停）" : "";
     $("tickState").textContent = `第 ${t} 拍　${STEP[s] || s}　n=${n}　k=${k}` + note;
-    const stopped = s === "9";
-    $("stopBanner").style.display = stopped ? "block" : "none";
-    $("led").classList.toggle("stopped", stopped);
-    if (stopped && !wasStopped) log(`第 ${t} 拍進 STOP（急停閂鎖）`);
-    wasStopped = stopped;
+    banner(s);
+    if (s !== lastStep && (s === "9" || s === "5")) log(`第 ${t} 拍進 ${STEP[s]}` + (s === "9" ? "（急停閂鎖）" : "（本輪做完，正常停止）"));
+    lastStep = s;
   }
   async function stepOnce() {
-    sentEstop = estop; sentRearm = rearm;
-    const r = await request([`TICK ${estop} ${rearm}`], l => /^\d+,/.test(l) || l.startsWith("ERR"), 4000, true);
+    sentEstop = estop; sentRearm = rearm; sentStop = stopReq;
+    const r = await request([`TICK ${estop} ${rearm} ${stopReq}`], l => /^\d+,/.test(l) || l.startsWith("ERR"), 4000, true);
     rearm = 0; $("btnRearm").classList.remove("primary");
+    stopReq = 0; $("btnStop").classList.remove("primary");
     const last = r[r.length - 1];
     if (last.startsWith("ERR")) { log(last); return; }
     showRow(last);
   }
   $("btnStep").onclick = () => guarded(stepOnce);
-  $("btnReset").onclick = () => guarded(async () => { await request(["RESET"], l => l.startsWith("OK reset") || l.startsWith("ERR")); $("tickState").textContent = "第 0 拍"; $("led").style.background = COLORS["0"]; $("stopBanner").style.display = "none"; $("led").classList.remove("stopped"); wasStopped = false; });
+  $("btnReset").onclick = () => guarded(async () => { await request(["RESET"], l => l.startsWith("OK reset") || l.startsWith("ERR")); $("tickState").textContent = "第 0 拍"; $("led").style.background = COLORS["0"]; banner(""); lastStep = ""; });
+  // 急停：無條件。按下就立刻送一拍（不論是否連續執行），燈當拍就熄（表裡的 KILL ESTOP）
+  async function stepNow(tries = 40) {
+    while (busy && tries-- > 0) await sleep(25);
+    await guarded(stepOnce);
+  }
   $("btnEstop").onclick = () => {
     estop = estop ? 0 : 1; $("btnEstop").textContent = estop ? "急停中（再按放開）" : "急停";
-    log(estop ? "按下急停" : "放開急停");
-    // 連續執行中：不等下一個 300 ms，立刻送一拍讓板子讀到急停，再下一拍就進 STOP
-    if (estop && $("auto").checked && !busy) guarded(stepOnce);
+    log(estop ? "按下急停：立刻斷電" : "放開急停（仍要按復歸才會重新開始）");
+    if (estop) stepNow();
+  };
+  $("btnStop").onclick = () => {
+    stopReq = 1; $("btnStop").classList.add("primary");
+    log("按下停止：下一拍讀入，做完這一輪才停");
   };
   $("btnRearm").onclick = () => {
     if (estop) { log("急停還按著：請先放開急停，再按復歸"); return; }
