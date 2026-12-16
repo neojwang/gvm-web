@@ -98,7 +98,7 @@
 </head>
 <body>
 <header>
-  <h1>GVM 上傳頁｜ESP32 虛擬 FPGA <small style="font-size:0.5em;font-weight:normal">頁面 v0.2.8</small></h1>
+  <h1>GVM 上傳頁｜ESP32 虛擬 FPGA <small style="font-size:0.5em;font-weight:normal">頁面 v0.2.9</small></h1>
   <p>機器人嵌入式系統與電控整合應用｜實作 4。請用 Chrome 或 Edge；需要一條可傳資料的 USB 線。</p>
 </header>
 <div id="lcd" title="點一下跳到完整的通訊紀錄"><div><span id="lcd1">　</span><span id="lcd2">　</span></div></div>
@@ -304,7 +304,7 @@ if (typeof document !== "undefined") {
   let rxBytes = 0, port = null, reader = null, writer = null, buf = "", waiters = [], lastCsv = "", lastName = "", estop = 0, rearm = 0, autoTimer = null, busy = false;
 
   $("table").value = DEFAULT_TABLE;
-  setTimeout(() => { log("頁面 v0.2.8 已載入"); lcd("■ 未連線", "按「連線」選開發板的序列埠"); chartReset(); }, 0);
+  setTimeout(() => { log("頁面 v0.2.9 已載入"); lcd("■ 未連線", "按「連線」選開發板的序列埠"); chartReset(); }, 0);
   $("serialSupport").textContent = "serial" in navigator ? "" : "這個瀏覽器不支援 Web Serial，請改用電腦版 Chrome 或 Edge。";
 
   function log(s, dir) {
@@ -526,7 +526,16 @@ if (typeof document !== "undefined") {
     $("btnReplay").textContent = "停止重播";
     log(`在 GRAFCET 圖重播板上 ${lastName} 步序（${rows.length} 拍，只顯示，不和板子通訊）`);
     replayTimer = setInterval(() => {
-      if (i >= rows.length) { stopReplay(); lcd(null, `重播 ${lastName} 結束：共 ${rows.length} 拍（第 0–${rows.length - 1} 拍，從 0 算起）`); return; }
+      if (i >= rows.length) {   // 重播結束：停在最後一拍 1.5 秒讓人看清楚，再回到原點（第 0 拍 INIT）
+        stopReplay();
+        lcd(null, `重播 ${lastName} 結束：共 ${rows.length} 拍（第 0–${rows.length - 1} 拍，從 0 算起）`);
+        replayHome = setTimeout(() => {
+          chartReset(); banner(""); $("led").style.background = COLORS["0"];
+          $("tickState").textContent = "第 0 拍　INIT　n=0　k=0";
+          lcd("❚❚ 逐拍 第 0 拍 INIT n=0 k=0", `已回原點：${lastName} 共 ${rows.length} 拍（第 0–${rows.length - 1} 拍）重播完畢`);
+        }, 1500);
+        return;
+      }
       const f = rows[i].split(","), inp = vec[i] || [0, 0, 0];
       const t = f[0], st = f[1], n = f[2], k = f[3], c = f[f.length - 1];
       $("led").style.background = COLORS[c] || COLORS["0"];
@@ -561,7 +570,8 @@ if (typeof document !== "undefined") {
   function chartReset() { chartPrev = null; chart("0", "0", false); }
   // ---------- 在 GRAFCET 圖重播板上步序（只顯示，不和板子通訊） ----------
   let replayTimer = null;
-  function stopReplay() { if (replayTimer) { clearInterval(replayTimer); replayTimer = null; $("btnReplay").textContent = "在 GRAFCET 圖重播"; } }
+  let replayHome = null;
+  function stopReplay() { clearTimeout(replayHome); if (replayTimer) { clearInterval(replayTimer); replayTimer = null; $("btnReplay").textContent = "在 GRAFCET 圖重播"; } }
   function banner(kind) {
     const b = $("stopBanner");
     if (kind === "9") { b.className = ""; b.textContent = "急停：已斷電，燈全關，連續執行已停止，拍數停在這一拍。放開急停、按「復歸」，再按「走一拍」或按 ▶ 連續執行，從 INIT 重新開始。"; }
