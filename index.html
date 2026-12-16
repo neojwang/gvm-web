@@ -98,7 +98,7 @@
 </head>
 <body>
 <header>
-  <h1>GVM 上傳頁｜ESP32 虛擬 FPGA <small style="font-size:0.5em;font-weight:normal">頁面 v0.2.4</small></h1>
+  <h1>GVM 上傳頁｜ESP32 虛擬 FPGA <small style="font-size:0.5em;font-weight:normal">頁面 v0.2.5</small></h1>
   <p>機器人嵌入式系統與電控整合應用｜實作 4。請用 Chrome 或 Edge；需要一條可傳資料的 USB 線。</p>
 </header>
 <div id="lcd" title="點一下跳到完整的通訊紀錄"><div><span id="lcd1">　</span><span id="lcd2">　</span></div></div>
@@ -132,7 +132,7 @@
 <section>
   <h2>步驟 4　定時執行並比對</h2>
   <div class="row">
-    <label>向量 <select id="vecSel"><option value="V1">V1（不按任何鈕，130 拍）</option><option value="V2">V2（第 40 拍急停，180 拍）</option><option value="V3">V3（第 20 拍正常停止，200 拍）</option></select></label>
+    <label>向量 <select id="vecSel"><option value="V1">V1：不按任何鈕｜共跑 130 拍，第 121 拍到 DONE</option><option value="V2">V2：第 40 拍急停、第 46 拍復歸｜共跑 180 拍</option><option value="V3">V3：第 20 拍停止、第 60 拍復歸｜共跑 200 拍</option></select></label>
     <label>每拍 <input id="period" type="number" value="1000" min="50" max="1000000" step="50" style="width:110px"> µs</label>
   </div>
   <div class="row"><button id="btnRun" class="primary" disabled>執行</button><button id="btnSave" disabled>下載板上步序檔</button><button id="btnReplay" disabled>在 GRAFCET 圖重播</button></div>
@@ -142,6 +142,7 @@
     <tr><td>網頁重算 DNA32</td><td id="rMine">—</td></tr>
     <tr><td>Python、C++、VHDL 的 DNA32</td><td id="rRef">—</td></tr>
     <tr><td>判定</td><td id="rVerdict">—</td></tr>
+    <tr><td>關鍵拍（板上步序）</td><td id="rKey">—</td></tr>
     <tr><td>每拍延遲</td><td id="rLate">—</td></tr>
   </table>
   <p class="note">下載的步序檔（board_trace_V1.csv 等）上傳到 Colab，就能和三條臂一起並排播放。</p>
@@ -302,7 +303,7 @@ if (typeof document !== "undefined") {
   let rxBytes = 0, port = null, reader = null, writer = null, buf = "", waiters = [], lastCsv = "", lastName = "", estop = 0, rearm = 0, autoTimer = null, busy = false;
 
   $("table").value = DEFAULT_TABLE;
-  setTimeout(() => { log("頁面 v0.2.4 已載入"); lcd("■ 未連線", "按「連線」選開發板的序列埠"); chartReset(); }, 0);
+  setTimeout(() => { log("頁面 v0.2.5 已載入"); lcd("■ 未連線", "按「連線」選開發板的序列埠"); chartReset(); }, 0);
   $("serialSupport").textContent = "serial" in navigator ? "" : "這個瀏覽器不支援 Web Serial，請改用電腦版 Chrome 或 Edge。";
 
   function log(s, dir) {
@@ -491,8 +492,17 @@ if (typeof document !== "undefined") {
     const ok = r.dna === REF_DNA[name] && mine === r.dna;
     $("rVerdict").innerHTML = ok ? '<span class="ok">與三條臂逐拍一致</span>' : '<span class="bad">不一致：下載步序檔，在 Colab 找第一個不一致的拍</span>';
     $("rLate").textContent = r.late.replace("LATENESS_US ", "");
+    // 關鍵拍：向量長度和狀態機到達各停止步的拍不是同一件事，一起列出來
+    const rowsK = r.csv.trim().split("\n").slice(1).map(l => l.split(","));
+    const first = st => { const x = rowsK.find(f => f[1] === st); return x ? x[0] : null; };
+    const lit = rowsK.filter(f => f[f.length - 1] !== "0").length;
+    const keys = [`共跑 ${rowsK.length} 拍（向量長度）`, `亮 ${lit} 拍`];
+    if (first("9")) keys.push(`第 ${first("9")} 拍進 EMSTOP`);
+    if (first("5")) keys.push(`第 ${first("5")} 拍進 HALT`);
+    if (first("4")) keys.push(`第 ${first("4")} 拍到 DONE，之後停在 DONE`);
+    $("rKey").textContent = keys.join("；");
     const mx = (r.late.match(/max=(\d+)/) || [])[1];
-    lcd(ok ? `✔ ${name} 與三條臂逐拍一致` : `✘ ${name} 不一致`, `DNA32 ${r.dna}｜每拍最大延遲 ${mx ?? "?"} µs` + (ok ? "" : "｜下載步序檔到 Colab 找差異"), !ok);
+    lcd(ok ? `✔ ${name} 與三條臂逐拍一致（共 ${rowsK.length} 拍${first("4") ? "，第 " + first("4") + " 拍到 DONE" : ""}）` : `✘ ${name} 不一致`, `DNA32 ${r.dna}｜每拍最大延遲 ${mx ?? "?"} µs` + (ok ? "" : "｜下載步序檔到 Colab 找差異"), !ok);
     $("btnSave").disabled = false; $("btnReplay").disabled = false;
   });
   $("btnReplay").onclick = () => {
@@ -557,7 +567,7 @@ if (typeof document !== "undefined") {
     $("tickState").textContent = `第 ${t} 拍　${STEP[s] || s}　n=${n}　k=${k}` + note;
     const mode = $("auto").checked ? "▶ 連續" : "❚❚ 逐拍";
     const ev = s === "9" ? "急停：已斷電。再按急停放開，再按 RST" : s === "5" ? "正常停止：本輪已做完。按 RST 重新開始"
-             : s === "4" ? "完成：10 輪做完。按「回到第 0 拍」重來"
+             : s === "4" ? "完成：10 輪做完（V1 也是第 121 拍到 DONE）。按「回到第 0 拍」重來"
              : note ? note.replace(/^　（|）$/g, "") : `燈 ${c === "0" ? "熄" : c}`;
     lcd(`${["9", "5", "4"].includes(s) ? "■" : mode} 第 ${t} 拍 ${STEP[s] || s} n=${n} k=${k}`, ev, s === "9");
     banner(s);
