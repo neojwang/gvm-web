@@ -98,7 +98,7 @@
 </head>
 <body>
 <header>
-  <h1>GVM 上傳頁｜ESP32 虛擬 FPGA <small style="font-size:0.5em;font-weight:normal">頁面 v0.2.9</small></h1>
+  <h1>GVM 上傳頁｜ESP32 虛擬 FPGA <small style="font-size:0.5em;font-weight:normal">頁面 v0.3.0</small></h1>
   <p>機器人嵌入式系統與電控整合應用｜實作 4。請用 Chrome 或 Edge；需要一條可傳資料的 USB 線。</p>
 </header>
 <div id="lcd" title="點一下跳到完整的通訊紀錄"><div><span id="lcd1">　</span><span id="lcd2">　</span></div></div>
@@ -131,12 +131,12 @@
 
 <section>
   <h2>步驟 4　定時執行並比對（自動）</h2>
-  <p class="note"><b>V1、V2、V3 只要選向量、按「執行」就好，不必碰步驟 5 的按鈕盤。</b>急停、停止、復歸要在第幾拍按，已經寫在向量裡，板子會自己照拍數按下去，跑完才一次回傳。</p>
+  <p class="note"><b>實作 4 只要按「一次跑完 V1–V3 並下載」：三組依序跑完，比對結果顯示在液晶，並下載一個 <code>board_traces_V1-V3.zip</code>（在 Mac 的「下載項目」資料夾），到 Colab 選這一個檔就好。</b>不必碰步驟 5 的按鈕盤。急停、停止、復歸要在第幾拍按，已經寫在向量裡，板子會自己照拍數按下去，跑完才一次回傳。</p>
   <div class="row">
     <label>向量 <select id="vecSel"><option value="V1">V1：不按任何鈕｜共跑 130 拍，第 121 拍到 DONE</option><option value="V2">V2：第 40 拍急停、第 46 拍復歸｜共跑 180 拍</option><option value="V3">V3：第 20 拍停止、第 60 拍復歸｜共跑 200 拍</option></select></label>
     <label>每拍 <input id="period" type="number" value="1000" min="50" max="1000000" step="50" style="width:110px"> µs</label>
   </div>
-  <div class="row"><button id="btnRun" class="primary" disabled>執行</button><button id="btnSave" disabled>下載板上步序檔</button><button id="btnReplay" disabled>在 GRAFCET 圖重播</button></div>
+  <div class="row"><button id="btnRunAll" class="primary" disabled>一次跑完 V1–V3 並下載</button><button id="btnRun" disabled>只跑選的向量</button><button id="btnSave" disabled>下載板上步序檔</button><button id="btnReplay" disabled>在 GRAFCET 圖重播</button></div>
   <table>
     <tr><th>項目</th><th>結果</th></tr>
     <tr><td>板上 DNA32</td><td id="rDna">—</td></tr>
@@ -294,7 +294,30 @@ function parseRun(lines) {
   const late = lines.find(l => l.startsWith("LATENESS_US")) || "";
   return { csv: rows.join("\n") + "\n", dna, late };
 }
-if (typeof module !== "undefined") module.exports = { makeVectors, dna32, parseRun, DEFAULT_TABLE, REF_DNA };
+// 最簡 zip（不壓縮）：把幾個小檔案包成一個下載
+function crc32bytes(bytes) { let c = 0xFFFFFFFF; for (const b of bytes) c = CRC_TABLE[(c ^ b) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+function makeZipBytes(files) {
+  const enc = new TextEncoder(), parts = [], central = [];
+  let off = 0;
+  const now = new Date(), dt = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1),
+        dd = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();   // 檔案日期用今天，不是 1980
+  const u16 = v => [v & 255, (v >>> 8) & 255], u32 = v => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255];
+  for (const f of files) {
+    const nm = enc.encode(f.name), crc = crc32bytes(f.data), n = f.data.length;
+    const head = [...u32(0x04034b50), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(dt), ...u16(dd), ...u32(crc), ...u32(n), ...u32(n), ...u16(nm.length), ...u16(0)];
+    parts.push(new Uint8Array(head), nm, f.data);
+    central.push([...u32(0x02014b50), ...u16(20), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(dt), ...u16(dd), ...u32(crc), ...u32(n), ...u32(n), ...u16(nm.length), ...u16(0), ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(off)], nm);
+    off += head.length + nm.length + n;
+  }
+  let cdSize = 0; const cd = [];
+  for (const c of central) { const b = c instanceof Uint8Array ? c : new Uint8Array(c); cd.push(b); cdSize += b.length; }
+  const end = new Uint8Array([...u32(0x06054b50), ...u16(0), ...u16(0), ...u16(files.length), ...u16(files.length), ...u32(cdSize), ...u32(off), ...u16(0)]);
+  const all = [...parts, ...cd, end], total = all.reduce((a, b) => a + b.length, 0), out = new Uint8Array(total);
+  let p = 0; for (const b of all) { out.set(b, p); p += b.length; }
+  return out;
+}
+function makeZip(files) { return new Blob([makeZipBytes(files)], { type: "application/zip" }); }
+if (typeof module !== "undefined") module.exports = { makeVectors, dna32, parseRun, DEFAULT_TABLE, REF_DNA, makeZipBytes };
 
 // ---------- 瀏覽器端 ----------
 if (typeof document !== "undefined") {
@@ -304,7 +327,7 @@ if (typeof document !== "undefined") {
   let rxBytes = 0, port = null, reader = null, writer = null, buf = "", waiters = [], lastCsv = "", lastName = "", estop = 0, rearm = 0, autoTimer = null, busy = false;
 
   $("table").value = DEFAULT_TABLE;
-  setTimeout(() => { log("頁面 v0.2.9 已載入"); lcd("■ 未連線", "按「連線」選開發板的序列埠"); chartReset(); }, 0);
+  setTimeout(() => { log("頁面 v0.3.0 已載入"); lcd("■ 未連線", "按「連線」選開發板的序列埠"); chartReset(); }, 0);
   $("serialSupport").textContent = "serial" in navigator ? "" : "這個瀏覽器不支援 Web Serial，請改用電腦版 Chrome 或 Edge。";
 
   function log(s, dir) {
@@ -342,7 +365,7 @@ if (typeof document !== "undefined") {
     $("connState").textContent = on ? "已連線" : "未連線";
     $("connState").className = "status " + (on ? "ok" : "");
     if (!on) $("loadState").textContent = "";
-    for (const id of ["btnReboot", "btnDisconnect", "btnLoad", "btnRun", "btnReset", "btnStep", "btnEstop", "btnStop", "btnRearm", "btnPlay"]) $(id).disabled = !on;
+    for (const id of ["btnReboot", "btnDisconnect", "btnLoad", "btnRun", "btnRunAll", "btnReset", "btnStep", "btnEstop", "btnStop", "btnRearm", "btnPlay"]) $(id).disabled = !on;
     $("btnConnect").disabled = on;
   }
   async function readLoop() {
@@ -476,18 +499,36 @@ if (typeof document !== "undefined") {
     else lcd("■ 表被擋下（舊表保留）", zhErr(last.replace(/^REJECT /, "").replace(/ \(previous table kept\)/, "")), true);
     $("loadState").className = "status " + (last.startsWith("OK") ? "ok" : "bad");
   });
-  $("btnRun").onclick = () => guarded(async () => {
-    const name = $("vecSel").value, period = Math.max(50, Math.min(1000000, +$("period").value || 1000));
+  $("btnRun").onclick = () => guarded(() => runVector($("vecSel").value));
+  // 一次跑完 V1–V3，打包成一個 zip 下載（實作 4 的 Colab 只要選這一個檔）
+  $("btnRunAll").onclick = () => guarded(async () => {
+    const res = {};
+    for (const name of ["V1", "V2", "V3"]) {
+      $("vecSel").value = name;
+      res[name] = await runVector(name);
+      if (!res[name]) { lcd("■ 一次跑完中斷", `${name} 沒有跑完，請看通訊紀錄`, true); return; }
+    }
+    const enc = new TextEncoder();
+    const blob = makeZip(["V1", "V2", "V3"].map(n => ({ name: `board_trace_${n}.csv`, data: enc.encode(res[n].csv) })));
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = "board_traces_V1-V3.zip"; a.click();
+    const allOk = ["V1", "V2", "V3"].every(n => res[n].ok);
+    log(`已下載 board_traces_V1-V3.zip（V1 ${res.V1.dna}、V2 ${res.V2.dna}、V3 ${res.V3.dna}）`);
+    lcd(allOk ? "✔ V1–V3 都與三條臂逐拍一致" : "✘ V1–V3 有不一致",
+        "已下載 board_traces_V1-V3.zip：在 Colab 實作 4 第一格選這一個檔", !allOk);
+  });
+  async function runVector(name) {
+    const period = Math.max(50, Math.min(1000000, +$("period").value || 1000));
     const vec = makeVectors(name);
     // 定時執行前先停掉逐拍的連續執行與重播，免得兩邊同時改顯示器
     if ($("auto").checked) { clearInterval(autoTimer); $("auto").checked = false; log("連續執行已停止（改做定時執行）"); }
     stopReplay(); lamps();
     const ack = await request(["VEC", ...vec.map(v => v.join(" ")), "VEND"], l => l.startsWith("OK vectors") || l.startsWith("ERR"));
-    if (!ack[ack.length - 1].startsWith("OK")) return;
+    if (!ack[ack.length - 1].startsWith("OK")) return null;
     log(`> RUN ${period}`);
     lcd(`▶ 執行 ${name}（${vec.length} 拍，每拍 ${period} µs）`, "板子跑完才一次回傳，請稍候");
     const lines = await request([`RUN ${period}`], l => l === "DONE" || l.startsWith("ERR"), 15000 + vec.length * period / 1000, true);
-    if (lines[lines.length - 1].startsWith("ERR")) { log(lines[lines.length - 1]); return; }
+    if (lines[lines.length - 1].startsWith("ERR")) { log(lines[lines.length - 1]); return null; }
     const r = parseRun(lines);
     log(`（收到 ${vec.length} 拍步序）`); log("DNA32 " + r.dna); log(r.late);
     const mine = dna32(r.csv);
@@ -517,7 +558,8 @@ if (typeof document !== "undefined") {
     await request(["RESET"], l => l.startsWith("OK reset") || l.startsWith("ERR"));
     lastStep = ""; stopLatched = false; rearm = 0; stopReq = 0; lamps();   // 急停若還按著就維持按著（不自動放開）
     log("逐拍模式已回到第 0 拍（按 ▶ 或 ▶| 從頭逐拍）");
-  });
+    return { csv: r.csv, ok, dna: r.dna };
+  }
   $("btnReplay").onclick = () => {
     if (replayTimer) { stopReplay(); return; }
     const rows = lastCsv.trim().split("\n").slice(1);
