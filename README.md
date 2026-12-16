@@ -1,5 +1,7 @@
 # GVM 上傳頁
 
+**開啟上傳頁：https://neojwang.github.io/gvm-web/**（請用電腦版 Chrome 或 Edge）
+
 ESP32-S3／ESP32 虛擬 FPGA 的燒錄與上傳頁（機器人嵌入式系統與電控整合應用｜實作 4）。
 
 - `index.html`：燒錄（ESP Web Tools）、連線（Web Serial）、上傳 GRAFCET 表、定時執行並比對 DNA32、逐拍執行與急停、下載板上步序檔
