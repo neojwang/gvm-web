@@ -39,7 +39,7 @@
 </head>
 <body>
 <header>
-  <h1>GVM 上傳頁｜ESP32 虛擬 FPGA <small style="font-size:0.5em;font-weight:normal">頁面 v0.1.4</small></h1>
+  <h1>GVM 上傳頁｜ESP32 虛擬 FPGA <small style="font-size:0.5em;font-weight:normal">頁面 v0.1.5</small></h1>
   <p>機器人嵌入式系統與電控整合應用｜實作 4。請用 Chrome 或 Edge；需要一條可傳資料的 USB 線。</p>
 </header>
 <div id="lcd" title="點一下跳到完整的通訊紀錄"><div><span id="lcd1">　</span><span id="lcd2">　</span></div></div>
@@ -56,7 +56,7 @@
   <h2>步驟 2　連線</h2>
   <div class="row">
     <button id="btnConnect" class="primary">連線</button>
-    <button id="btnDisconnect" disabled>中斷連線</button>
+    <button id="btnDisconnect" disabled>中斷連線</button><button id="btnReboot" disabled>重開板子</button>
     <span id="connState" class="status">未連線</span>
   </div>
   <p class="note">連線時網頁會讓板子重開一次，等它回 <code>GVM1 ESP32-S3 v0.1</code> 或 <code>GVM1 ESP32 v0.1</code>。如果剛剛打開過燒錄視窗卻沒燒錄，板子可能停在下載模式：按一下板上 EN（或 RST）鍵再連線。</p>
@@ -165,10 +165,10 @@ if (typeof document !== "undefined") {
   const $ = id => document.getElementById(id);
   const COLORS = { "0": "#2b2b2b", R: "#e63946", G: "#2a9d3f", B: "#2f6fdf" };
   const STEP = { 0: "INIT", 1: "ON", 2: "GAP", 3: "NEXT", 4: "DONE", 9: "STOP" };
-  let port = null, reader = null, writer = null, buf = "", waiters = [], lastCsv = "", lastName = "", estop = 0, rearm = 0, autoTimer = null, busy = false;
+  let rxBytes = 0, port = null, reader = null, writer = null, buf = "", waiters = [], lastCsv = "", lastName = "", estop = 0, rearm = 0, autoTimer = null, busy = false;
 
   $("table").value = DEFAULT_TABLE;
-  setTimeout(() => log("頁面 v0.1.4 已載入"), 0);
+  setTimeout(() => log("頁面 v0.1.5 已載入"), 0);
   $("serialSupport").textContent = "serial" in navigator ? "" : "這個瀏覽器不支援 Web Serial，請改用電腦版 Chrome 或 Edge。";
 
   function log(s, dir) {
@@ -183,7 +183,7 @@ if (typeof document !== "undefined") {
     $("connState").textContent = on ? "已連線" : "未連線";
     $("connState").className = "status " + (on ? "ok" : "");
     if (!on) $("loadState").textContent = "";
-    for (const id of ["btnDisconnect", "btnLoad", "btnRun", "btnReset", "btnStep", "btnEstop", "btnRearm"]) $(id).disabled = !on;
+    for (const id of ["btnReboot", "btnDisconnect", "btnLoad", "btnRun", "btnReset", "btnStep", "btnEstop", "btnRearm"]) $(id).disabled = !on;
     $("btnConnect").disabled = on;
   }
   async function readLoop() {
@@ -192,11 +192,13 @@ if (typeof document !== "undefined") {
       while (true) {
         const { value, done } = await reader.read();
         if (done) break;
+        rxBytes += value.length;
         buf += dec.decode(value, { stream: true });
         let k;
         while ((k = buf.indexOf("\n")) >= 0) {
           const line = buf.slice(0, k).replace(/\r$/, ""); buf = buf.slice(k + 1);
           if (!line) continue;
+          if (!waiters.length) { log("板子：" + line.replace(/[^\x20-\x7e\u4e00-\u9fff]/g, "·").slice(0, 120)); continue; }
           for (const w of [...waiters]) w(line);
         }
       }
@@ -214,7 +216,7 @@ if (typeof document !== "undefined") {
       const finish = () => { waiters = waiters.filter(x => x !== w); clearTimeout(timer); };
       const timer = setTimeout(() => { finish(); reject(new Error("板子沒有回應（逾時）")); }, timeoutMs);
       waiters.push(w);
-      if (!quiet) for (const l of lines.length > 3 ? [lines[0] + `（共 ${lines.length} 行）`] : lines) log(l, ">");
+      if (!quiet) for (const l of lines.length > 3 ? [lines[0] + `（共 ${lines.length} 行）`] : lines.filter(x => x)) log(l, ">");
       try { await send(lines); } catch (e) { finish(); reject(e); }
     });
   }
@@ -231,14 +233,14 @@ if (typeof document !== "undefined") {
 
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   // UART 口的自動重置電路：RTS 拉 EN、DTR 拉 IO0。先放 DTR（IO0 保持高），再用 RTS 脈衝重開，板子就以正常模式開機
-  async function resetBoard() {
+  async function resetBoard(waitMs = 1500) {
     try {
       await port.setSignals({ dataTerminalReady: false });
       await port.setSignals({ requestToSend: true });
       await sleep(120);
       await port.setSignals({ requestToSend: false });
     } catch (_) {}
-    await sleep(1500); buf = "";
+    await sleep(waitMs); buf = "";
   }
   function showConn(text, cls) { $("connState").textContent = text; $("connState").className = "status " + (cls || ""); }
   $("btnConnect").onclick = () => guarded(async () => {
@@ -264,16 +266,20 @@ if (typeof document !== "undefined") {
       await sleep(300);
     }
     buf = "";
+    log(`序列埠 VID ${(info.usbVendorId ?? 0).toString(16).padStart(4, "0")}:PID ${(info.usbProductId ?? 0).toString(16).padStart(4, "0")}${nativeUsb ? "（ESP32-S3 原生 USB）" : "（USB 轉 UART 晶片）"}`);
+    // 第 1 次：不重開，直接問（和 gvm_bench.py 相同）；第 2、3 次：先重開板子再問
     for (let i = 0; i < 3; i++) {
+      if (i > 0 && !nativeUsb) { log(`（重開板子，第 ${i} 次）`); await resetBoard(i === 2 ? 3000 : 1500); }
+      const before = rxBytes;
       try {
-        const r = await request(["HELLO"], l => l.startsWith("GVM1"), 2500);
+        const r = await request(["", "HELLO"], l => l.startsWith("GVM1"), 2500);
         showConn("已連線：" + r[r.length - 1], "ok");
         return;
       } catch (_) {
-        log("（第 " + (i + 1) + " 次沒有回應）");
-        if (!nativeUsb && i === 0) { log("（再重開一次板子）"); await resetBoard(); }
+        log(`（第 ${i + 1} 次沒有回應；這段時間收到 ${rxBytes - before} 位元組）`);
       }
     }
+    log(rxBytes === 0 ? "（從頭到尾沒收到任何位元組：多半是選錯序列埠，或 USB 線只能充電）" : "（有收到資料但不是 GVM 的回覆：板上可能不是 GVM 韌體，請先燒錄）");
     showConn("板子沒有回應：請按板上 EN（或 RST）鍵，再按「中斷連線」、「連線」", "bad");
   });
   let readDone = null;
@@ -289,6 +295,11 @@ if (typeof document !== "undefined") {
   $("btnDisconnect").onclick = async () => {
     await closePort(); port = null; busy = false; setConnected(false); log("已中斷連線");
   };
+  $("btnReboot").onclick = () => guarded(async () => {
+    log("（重開板子）"); await resetBoard(1500);
+    const r = await request(["", "HELLO"], l => l.startsWith("GVM1"), 2500);
+    showConn("已連線：" + r[r.length - 1], "ok");
+  });
   $("btnRestore").onclick = () => { $("table").value = DEFAULT_TABLE; };
   $("btnLoad").onclick = () => guarded(async () => {
     $("loadState").textContent = "上傳中…"; $("loadState").className = "status";
