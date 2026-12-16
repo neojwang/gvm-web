@@ -30,6 +30,8 @@
   table { border-collapse:collapse; font-size:14px; }
   td, th { padding:4px 10px; border-bottom:1px solid #CBBFA8; text-align:left; }
   select, input[type=number] { font:inherit; font-size:15px; padding:6px; border-radius:6px; border:1px solid #CBBFA8; }
+  .led.stopped { border-color:#B3261E; box-shadow:0 0 0 6px rgba(179,38,30,.35); }
+  #stopBanner { display:none; margin:6px 0 0; padding:8px 12px; border-radius:8px; background:#B3261E; color:#fff; font-weight:700; font-size:15px; }
   #lcd { position:sticky; top:0; z-index:10; background:#0d1524; padding:6px 28px; border-bottom:2px solid var(--amber); cursor:pointer; }
   #lcd div { max-width:1100px; margin:0 auto; background:#9fbf6a; color:#1c2a10; font-family: Menlo, Consolas, monospace; font-size:15px; line-height:1.45; padding:4px 12px; border-radius:4px; box-shadow: inset 0 0 6px rgba(0,0,0,.45); }
   #lcd span { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-height:1.45em; }
@@ -39,7 +41,7 @@
 </head>
 <body>
 <header>
-  <h1>GVM 上傳頁｜ESP32 虛擬 FPGA <small style="font-size:0.5em;font-weight:normal">頁面 v0.1.5</small></h1>
+  <h1>GVM 上傳頁｜ESP32 虛擬 FPGA <small style="font-size:0.5em;font-weight:normal">頁面 v0.1.6</small></h1>
   <p>機器人嵌入式系統與電控整合應用｜實作 4。請用 Chrome 或 Edge；需要一條可傳資料的 USB 線。</p>
 </header>
 <div id="lcd" title="點一下跳到完整的通訊紀錄"><div><span id="lcd1">　</span><span id="lcd2">　</span></div></div>
@@ -59,7 +61,7 @@
     <button id="btnDisconnect" disabled>中斷連線</button><button id="btnReboot" disabled>重開板子</button>
     <span id="connState" class="status">未連線</span>
   </div>
-  <p class="note">連線時網頁會讓板子重開一次，等它回 <code>GVM1 ESP32-S3 v0.1</code> 或 <code>GVM1 ESP32 v0.1</code>。如果剛剛打開過燒錄視窗卻沒燒錄，板子可能停在下載模式：按一下板上 EN（或 RST）鍵再連線。</p>
+  <p class="note">連線時網頁先直接問板子，沒回應才讓板子重開再問；正常會回 <code>GVM1 ESP32-S3 v0.1</code> 或 <code>GVM1 ESP32 v0.1</code>。如果剛剛打開過燒錄視窗卻沒燒錄，板子可能停在下載模式：按一下板上 EN（或 RST）鍵再連線。</p>
 </section>
 
 <div class="grid2">
@@ -99,6 +101,7 @@
       <div class="row"><button id="btnReset" disabled>回到第 0 拍</button><button id="btnStep" disabled>走一拍</button><label><input type="checkbox" id="auto"> 連續執行</label></div>
       <div class="row"><button id="btnEstop" class="stop" disabled>急停</button><button id="btnRearm" disabled>復歸</button></div>
       <p class="status" id="tickState">—</p>
+      <p id="stopBanner">已停機：急停閂鎖，燈全關。時脈照走（和 PLC 一樣持續掃描），但不會再閃。放開急停、按「復歸」，再走一拍才回到 INIT。</p>
     </div>
   </div>
 </section>
@@ -168,7 +171,7 @@ if (typeof document !== "undefined") {
   let rxBytes = 0, port = null, reader = null, writer = null, buf = "", waiters = [], lastCsv = "", lastName = "", estop = 0, rearm = 0, autoTimer = null, busy = false;
 
   $("table").value = DEFAULT_TABLE;
-  setTimeout(() => log("頁面 v0.1.5 已載入"), 0);
+  setTimeout(() => log("頁面 v0.1.6 已載入"), 0);
   $("serialSupport").textContent = "serial" in navigator ? "" : "這個瀏覽器不支援 Web Serial，請改用電腦版 Chrome 或 Edge。";
 
   function log(s, dir) {
@@ -333,12 +336,17 @@ if (typeof document !== "undefined") {
     a.href = URL.createObjectURL(new Blob([lastCsv], { type: "text/csv" }));
     a.download = `board_trace_${lastName}.csv`; a.click();
   };
-  let sentEstop = 0, sentRearm = 0;
+  let sentEstop = 0, sentRearm = 0, wasStopped = false;
   function showRow(line) {
     const [t, s, n, k, c] = line.split(",");
     $("led").style.background = COLORS[c] || COLORS["0"];
     const note = sentEstop ? "　（急停已讀入，下一拍進 STOP）" : sentRearm ? "　（復歸已讀入，下一拍回 INIT）" : "";
     $("tickState").textContent = `第 ${t} 拍　${STEP[s] || s}　n=${n}　k=${k}` + note;
+    const stopped = s === "9";
+    $("stopBanner").style.display = stopped ? "block" : "none";
+    $("led").classList.toggle("stopped", stopped);
+    if (stopped && !wasStopped) log(`第 ${t} 拍進 STOP（急停閂鎖）`);
+    wasStopped = stopped;
   }
   async function stepOnce() {
     sentEstop = estop; sentRearm = rearm;
@@ -349,9 +357,17 @@ if (typeof document !== "undefined") {
     showRow(last);
   }
   $("btnStep").onclick = () => guarded(stepOnce);
-  $("btnReset").onclick = () => guarded(async () => { await request(["RESET"], l => l.startsWith("OK reset") || l.startsWith("ERR")); $("tickState").textContent = "第 0 拍"; $("led").style.background = COLORS["0"]; });
-  $("btnEstop").onclick = () => { estop = estop ? 0 : 1; $("btnEstop").textContent = estop ? "急停中（再按放開）" : "急停"; };
-  $("btnRearm").onclick = () => { rearm = 1; $("btnRearm").classList.add("primary"); };
+  $("btnReset").onclick = () => guarded(async () => { await request(["RESET"], l => l.startsWith("OK reset") || l.startsWith("ERR")); $("tickState").textContent = "第 0 拍"; $("led").style.background = COLORS["0"]; $("stopBanner").style.display = "none"; $("led").classList.remove("stopped"); wasStopped = false; });
+  $("btnEstop").onclick = () => {
+    estop = estop ? 0 : 1; $("btnEstop").textContent = estop ? "急停中（再按放開）" : "急停";
+    log(estop ? "按下急停" : "放開急停");
+    // 連續執行中：不等下一個 300 ms，立刻送一拍讓板子讀到急停，再下一拍就進 STOP
+    if (estop && $("auto").checked && !busy) guarded(stepOnce);
+  };
+  $("btnRearm").onclick = () => {
+    if (estop) { log("急停還按著：請先放開急停，再按復歸"); return; }
+    rearm = 1; $("btnRearm").classList.add("primary"); log("按下復歸");
+  };
   $("auto").onchange = () => {
     clearInterval(autoTimer);
     if ($("auto").checked) autoTimer = setInterval(() => { if (!busy) guarded(stepOnce); }, 300);
