@@ -100,7 +100,7 @@
 </head>
 <body>
 <header>
-  <h1>GVM 上傳頁｜ESP32 虛擬 FPGA <small style="font-size:0.5em;font-weight:normal">頁面 v0.4.0</small></h1>
+  <h1>GVM 上傳頁｜ESP32 虛擬 FPGA <small style="font-size:0.5em;font-weight:normal">頁面 v0.4.1</small></h1>
   <p>機器人嵌入式系統與電控整合應用｜實作 4。請用 Chrome 或 Edge；需要一條可傳資料的 USB 線。</p>
 </header>
 <div id="lcd" title="點一下跳到完整的通訊紀錄"><div><span id="lcd1">　</span><span id="lcd2">　</span></div></div>
@@ -367,7 +367,7 @@ if (typeof document !== "undefined") {
   let rxBytes = 0, port = null, reader = null, writer = null, buf = "", waiters = [], lastCsv = "", lastName = "", estop = 0, rearm = 0, autoTimer = null, busy = false;
 
   $("table").value = DEFAULT_TABLE;
-  setTimeout(() => { log("頁面 v0.4.0 已載入"); lcd("■ 未連線", "按「連線」選開發板的序列埠"); chartReset(); }, 0);
+  setTimeout(() => { log("頁面 v0.4.1 已載入"); lcd("■ 未連線", "按「連線」選開發板的序列埠"); chartReset(); }, 0);
   $("serialSupport").textContent = "serial" in navigator ? "" : "這個瀏覽器不支援 Web Serial，請改用電腦版 Chrome 或 Edge。";
 
   function log(s, dir) {
@@ -600,7 +600,8 @@ if (typeof document !== "undefined") {
     if (r.estop) {
       const g = k => (r.estop.match(new RegExp(k + "=([\\d.]+)")) || [])[1];
       $("rEstop").textContent = `${g("n")} 次：最小 ${g("min")} µs、最大 ${g("max")} µs、平均 ${g("mean")} µs｜理論最壞＝每拍 ${period} µs＋最大 ${g("max")} µs＝${g("worst_case")} µs`;
-    } else $("rEstop").textContent = "—（這組向量沒有按急停）";
+    } else if (vec.some(x => x[0] === 1)) $("rEstop").textContent = "沒有回報：板上韌體不是 v0.3。請在步驟 1 燒錄 v0.3 再跑一次";
+    else $("rEstop").textContent = "—（這組向量沒有按急停）";
     $("rLate").textContent = r.late.replace("LATENESS_US ", "");
     // 關鍵拍：向量長度和狀態機到達各停止步的拍不是同一件事，一起列出來
     const rowsK = r.csv.trim().split("\n").slice(1).map(l => l.split(","));
