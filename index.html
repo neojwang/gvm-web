@@ -65,6 +65,8 @@
   .pb small { font-weight:400; color:#4a5058; font-size:11px; }
   #stopBanner.halt { background:#8B4A12; }
   #stopBanner { display:none; margin:6px 0 0; padding:8px 12px; border-radius:8px; background:#B3261E; color:#fff; font-weight:700; font-size:15px; }
+  #q5 { width:100%; border-collapse:collapse; font-size:14px; } #q5 td, #q5 th { border-bottom:1px solid #CBBFA8; padding:4px 6px; text-align:left; }
+  #q5 td:first-child, #q5 td:nth-child(n+3) { white-space:nowrap; } #q5 td.ok { color:#1f7a34; } #q5 td.bad { color:#B3261E; font-weight:700; }
   #lcd { position:sticky; top:0; z-index:10; display:flex; justify-content:center; padding:6px 12px; background:transparent; pointer-events:none; }
   /* 仿 2 行字元液晶模組：黑色外框＋黃綠底，寬度固定，不隨螢幕拉長 */
   #lcd div { pointer-events:auto; cursor:pointer; width:min(100%, 54ch); background:#9fbf6a; color:#1c2a10; font-family: Menlo, Consolas, monospace; font-size:14px; line-height:1.4; padding:5px 10px; border-radius:3px; border:7px solid #1b1f24; outline:2px solid #4a5560; box-shadow: inset 0 0 6px rgba(0,0,0,.45), 0 3px 8px rgba(0,0,0,.35); }
@@ -98,7 +100,7 @@
 </head>
 <body>
 <header>
-  <h1>GVM 上傳頁｜ESP32 虛擬 FPGA <small style="font-size:0.5em;font-weight:normal">頁面 v0.3.0</small></h1>
+  <h1>GVM 上傳頁｜ESP32 虛擬 FPGA <small style="font-size:0.5em;font-weight:normal">頁面 v0.4.0</small></h1>
   <p>機器人嵌入式系統與電控整合應用｜實作 4。請用 Chrome 或 Edge；需要一條可傳資料的 USB 線。</p>
 </header>
 <div id="lcd" title="點一下跳到完整的通訊紀錄"><div><span id="lcd1">　</span><span id="lcd2">　</span></div></div>
@@ -118,22 +120,29 @@
     <button id="btnDisconnect" disabled>中斷連線</button><button id="btnReboot" disabled>重開板子</button>
     <span id="connState" class="status">未連線</span>
   </div>
-  <p class="note">連線時網頁先直接問板子，沒回應才讓板子重開再問；正常會回 <code>GVM1 ESP32-S3 v0.2</code> 或 <code>GVM1 ESP32 v0.2</code>。如果剛剛打開過燒錄視窗卻沒燒錄，板子可能停在下載模式：按一下板上 EN（或 RST）鍵再連線。</p>
+  <p class="note">連線時網頁先直接問板子，沒回應才讓板子重開再問；正常會回 <code>GVM1 ESP32-S3 v0.3</code> 或 <code>GVM1 ESP32 v0.3</code>。如果剛剛打開過燒錄視窗卻沒燒錄，板子可能停在下載模式：按一下板上 EN（或 RST）鍵再連線。</p>
 </section>
 
 <div class="grid2">
 <section>
   <h2>步驟 3　上傳 GRAFCET 表</h2>
   <p class="note">預設是實作 1 匯出的那一張。GVM 會先檢查格式：不合格就回報錯誤行號，並保留原本的表。</p>
+  <div class="row"><label>表：<select id="tableSel"><option value="">正本（實作 1 匯出）</option>
+    <option value="A">實作 5 題 A</option><option value="B">實作 5 題 B</option><option value="C">實作 5 題 C</option>
+    <option value="D">實作 5 題 D</option><option value="E">實作 5 題 E</option><option value="F">實作 5 題 F</option></select></label>
+    <button id="btnPick">載入到編輯框</button></div>
   <textarea id="table" spellcheck="false"></textarea>
   <div class="row"><button id="btnLoad" disabled>上傳表</button><button id="btnRestore">還原預設表</button><span id="loadState" class="status"></span></div>
+  <details id="q5box"><summary><b>實作 5｜跳接檢查紀錄</b>（每題：載入 → 上傳表 → 一次跑完 V1–V3；結果自動填進來）</summary>
+  <p class="note">每張題目表都只改了一處。看是誰抓到錯：<b>格式檢查</b>（上傳時就擋下，回報 E 碼），還是要靠<b>逐拍比對</b>（格式放行，跑向量時和規格模型在某一拍不同）？哪一組向量抓到，也透露錯在哪裡。</p>
+  <table id="q5"><thead><tr><th>表</th><th>格式檢查</th><th>V1</th><th>V2</th><th>V3</th></tr></thead><tbody></tbody></table></details>
 </section>
 
 <section>
   <h2>步驟 4　定時執行並比對（自動）</h2>
   <p class="note"><b>實作 4 只要按「一次跑完 V1–V3 並下載」：三組依序跑完，比對結果顯示在液晶，並下載一個 <code>board_traces_V1-V3.zip</code>（在 Mac 的「下載項目」資料夾），到 Colab 選這一個檔就好。</b>不必碰步驟 5 的按鈕盤。急停、停止、復歸要在第幾拍按，已經寫在向量裡，板子會自己照拍數按下去，跑完才一次回傳。</p>
   <div class="row">
-    <label>向量 <select id="vecSel"><option value="V1">V1：不按任何鈕｜共跑 130 拍，第 121 拍到 DONE</option><option value="V2">V2：第 40 拍急停、第 46 拍復歸｜共跑 180 拍</option><option value="V3">V3：第 20 拍停止、第 60 拍復歸｜共跑 200 拍</option></select></label>
+    <label>向量 <select id="vecSel"><option value="V1">V1：不按任何鈕｜共跑 130 拍，第 121 拍到 DONE</option><option value="V2">V2：第 40 拍急停、第 46 拍復歸｜共跑 180 拍</option><option value="V3">V3：第 20 拍停止、第 60 拍復歸｜共跑 200 拍</option><option value="V4">V4（實作 5）：8 次急停，量停機反應時間｜共跑 300 拍</option></select></label>
     <label>每拍 <input id="period" type="number" value="1000" min="50" max="1000000" step="50" style="width:110px"> µs</label>
   </div>
   <div class="row"><button id="btnRunAll" class="primary" disabled>一次跑完 V1–V3 並下載</button><button id="btnRun" disabled>只跑選的向量</button><button id="btnSave" disabled>下載板上步序檔</button><button id="btnReplay" disabled>在 GRAFCET 圖重播</button></div>
@@ -145,6 +154,7 @@
     <tr><td>判定</td><td id="rVerdict">—</td></tr>
     <tr><td>關鍵拍（板上步序）</td><td id="rKey">—</td></tr>
     <tr><td>每拍延遲</td><td id="rLate">—</td></tr>
+    <tr><td>急停反應（讀入→燈已熄）</td><td id="rEstop">—</td></tr>
   </table>
   <p class="note">下載的步序檔（board_trace_V1.csv 等）上傳到 Colab，就能和三條臂一起並排播放。</p>
 </section>
@@ -267,7 +277,7 @@ T 3 5 s==1
 T 3 1 n<=10
 T 3 4 n>10
 END`;
-const REF_DNA = { V1: "F16CCE28", V2: "388D2826", V3: "4AE53333" };   // Python、C++、VHDL 三條臂的結果
+const REF_DNA = { V1: "F16CCE28", V2: "388D2826", V3: "4AE53333", V4: "F536EE7B" };   // Python、C++、VHDL 三條臂的結果
 
 // ---------- 純函式（可在 Node 測試） ----------
 // 每拍三個輸入，順序同表的 IN 行：ESTOP RESET STOP
@@ -275,7 +285,9 @@ function makeVectors(name) {
   const v = [];
   if (name === "V1") for (let t = 0; t < 130; t++) v.push([0, 0, 0]);
   else if (name === "V2") for (let t = 0; t < 180; t++) v.push([t >= 40 && t <= 42 ? 1 : 0, t === 46 ? 1 : 0, 0]);
-  else for (let t = 0; t < 200; t++) v.push([0, t === 60 ? 1 : 0, t === 20 ? 1 : 0]);
+  else if (name === "V3") for (let t = 0; t < 200; t++) v.push([0, t === 60 ? 1 : 0, t === 20 ? 1 : 0]);
+  else { const hits = [15, 50, 85, 120, 155, 190, 225, 260];        // V4（實作 5）：8 次急停，量停機反應時間
+         for (let t = 0; t < 300; t++) v.push([hits.includes(t) ? 1 : 0, hits.includes(t - 3) ? 1 : 0, 0]); }
   return v;
 }
 const CRC_TABLE = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
@@ -292,8 +304,36 @@ function parseRun(lines) {
   for (let j = i; j < lines.length && !lines[j].startsWith("DNA32"); j++) rows.push(lines[j]);
   const dna = (lines.find(l => l.startsWith("DNA32")) || "").split(" ")[1] || "";
   const late = lines.find(l => l.startsWith("LATENESS_US")) || "";
-  return { csv: rows.join("\n") + "\n", dna, late };
+  const estop = lines.find(l => l.startsWith("ESTOP_US")) || "";
+  return { csv: rows.join("\n") + "\n", dna, late, estop };
 }
+// 頁內規格模型（與 Python spec.py 同一個 GRAFCET）：用來算「應該」的步序，找出板上第一個不一致的拍
+function specNext(st, inp) {
+  const [step, n, k, s] = st, [e, r, p] = inp;
+  let nx;
+  if (e === 1) nx = [9, n, k, s];                                   // T * 9 ESTOP==1
+  else if (step === 9 || step === 5) nx = r === 1 ? [0, n, k, 0] : [step, n, k, s];
+  else if (step === 0) nx = [1, 1, 0, s];
+  else if (step === 1) nx = [2, n, k + 1, s];
+  else if (step === 2) nx = k < n ? [1, n, k, s] : [3, n + 1, 0, s];
+  else if (step === 3) nx = (p === 1 || s === 1) ? [5, n, k, s] : (n <= 10 ? [1, n, k, s] : [4, n, k, s]);
+  else nx = [step, n, k, s];
+  if (p === 1) nx[3] = 1;                                           // LATCH s STOP
+  return nx;
+}
+function specLed(st, inp) { return inp[0] === 1 ? "0" : st[0] === 1 ? "RGB"[(st[1] - 1) % 3] : "0"; }   // KILL ESTOP
+function specTrace(vec) {
+  let st = [0, 0, 0, 0], out = "tick,step,n,k,s,led\n";
+  vec.forEach((inp, t) => { out += `${t},${st[0]},${st[1]},${st[2]},${st[3]},${specLed(st, inp)}\n`; st = specNext(st, inp); });
+  return out;
+}
+function firstMismatch(ref, got) {
+  const a = ref.trim().split("\n"), b = got.trim().split("\n");
+  for (let i = 1; i < Math.min(a.length, b.length); i++) if (a[i] !== b[i]) return { tick: i - 1, want: a[i], got: b[i] };
+  return a.length === b.length ? null : { tick: Math.min(a.length, b.length) - 1, want: "（長度不同）", got: "" };
+}
+// 實作 5 跳接檢查題庫：每張表只改一處，答案不寫在頁面上（講師答案見 README）
+const QUESTIONS = {"A": "# GVM1 GRAFCET table v2: RGB LED, 10 rounds, round n blinks n times (55 blinks)\n# Two kinds of stop:\n#   STOP  (cycle stop)     : finish the current round, then wait in HALT; RESET restarts from INIT\n#   ESTOP (emergency stop) : LED off in the SAME tick (KILL), latch in EMSTOP; release + RESET restarts from INIT\n# Semantics (two-phase update, like FPGA registers):\n#   each tick: read current step, registers and inputs;\n#   take the FIRST transition (file order) whose source matches and whose condition is true;\n#   all register operations read the OLD values; then step and registers change together.\n#   \"*\" as source means every step. No transition true => stay.\n#   KILL in    : output is OFF in any tick where input in==1 (same tick, no state change needed)\n#   LATCH r in : after the transition, r=1 if input in==1 (remembers a short button press)\nGVM1\nREG n k s\nIN ESTOP RESET STOP\nKILL ESTOP\nLATCH s STOP\nSTEP 0 INIT OFF\nSTEP 1 ON COLOR n\nSTEP 2 GAP OFF\nSTEP 3 NEXT OFF\nSTEP 4 DONE OFF\nSTEP 5 HALT OFF\nSTEP 9 EMSTOP OFF\nINITIAL 0\n# from to condition [: operations]\nT * 9 ESTOP==1\nT 9 0 RESET==1 : s=0\nT 5 0 RESET==1 : s=0\nT 0 1 TRUE : n=1 k=0\nT 1 2 TRUE : k=k+1\nT 2 1 k<n\nT 2 3 k>=n : n=n+1 k=0\nT 3 5 STOP==1\nT 3 5 s==1\nT 3 1 n<=10\nT 3 6 n>10\nEND", "B": "# GVM1 GRAFCET table v2: RGB LED, 10 rounds, round n blinks n times (55 blinks)\n# Two kinds of stop:\n#   STOP  (cycle stop)     : finish the current round, then wait in HALT; RESET restarts from INIT\n#   ESTOP (emergency stop) : LED off in the SAME tick (KILL), latch in EMSTOP; release + RESET restarts from INIT\n# Semantics (two-phase update, like FPGA registers):\n#   each tick: read current step, registers and inputs;\n#   take the FIRST transition (file order) whose source matches and whose condition is true;\n#   all register operations read the OLD values; then step and registers change together.\n#   \"*\" as source means every step. No transition true => stay.\n#   KILL in    : output is OFF in any tick where input in==1 (same tick, no state change needed)\n#   LATCH r in : after the transition, r=1 if input in==1 (remembers a short button press)\nGVM1\nREG n k s\nIN ESTOP RESET STOP\nKILL ESTOP\nLATCH s STOP\nSTEP 0 INIT OFF\nSTEP 1 ON COLOR n\nSTEP 2 GAP OFF\nSTEP 3 NEXT OFF\nSTEP 4 DONE OFF\nSTEP 5 HALT OFF\nSTEP 9 EMSTOP OFF\nINITIAL 0\n# from to condition [: operations]\nT * 9 ESTOP==1\nT 9 0 RESET==1 : s=0\nT 5 0 RESET==1 : s=0\nT 0 1 TRUE : n=1 k=0\nT 1 2 TRUE : k=k+1\nT 2 1 k<n\nT 2 3 k>=n : n=n+1 k=0\nT 3 5 STOP==1\nT 3 5 s==1\nT 3 1 n=<10\nT 3 4 n>10\nEND", "C": "# GVM1 GRAFCET table v2: RGB LED, 10 rounds, round n blinks n times (55 blinks)\n# Two kinds of stop:\n#   STOP  (cycle stop)     : finish the current round, then wait in HALT; RESET restarts from INIT\n#   ESTOP (emergency stop) : LED off in the SAME tick (KILL), latch in EMSTOP; release + RESET restarts from INIT\n# Semantics (two-phase update, like FPGA registers):\n#   each tick: read current step, registers and inputs;\n#   take the FIRST transition (file order) whose source matches and whose condition is true;\n#   all register operations read the OLD values; then step and registers change together.\n#   \"*\" as source means every step. No transition true => stay.\n#   KILL in    : output is OFF in any tick where input in==1 (same tick, no state change needed)\n#   LATCH r in : after the transition, r=1 if input in==1 (remembers a short button press)\nGVM1\nREG n k s\nIN ESTOP RESET STOP\nKILL ESTP\nLATCH s STOP\nSTEP 0 INIT OFF\nSTEP 1 ON COLOR n\nSTEP 2 GAP OFF\nSTEP 3 NEXT OFF\nSTEP 4 DONE OFF\nSTEP 5 HALT OFF\nSTEP 9 EMSTOP OFF\nINITIAL 0\n# from to condition [: operations]\nT * 9 ESTOP==1\nT 9 0 RESET==1 : s=0\nT 5 0 RESET==1 : s=0\nT 0 1 TRUE : n=1 k=0\nT 1 2 TRUE : k=k+1\nT 2 1 k<n\nT 2 3 k>=n : n=n+1 k=0\nT 3 5 STOP==1\nT 3 5 s==1\nT 3 1 n<=10\nT 3 4 n>10\nEND", "D": "# GVM1 GRAFCET table v2: RGB LED, 10 rounds, round n blinks n times (55 blinks)\n# Two kinds of stop:\n#   STOP  (cycle stop)     : finish the current round, then wait in HALT; RESET restarts from INIT\n#   ESTOP (emergency stop) : LED off in the SAME tick (KILL), latch in EMSTOP; release + RESET restarts from INIT\n# Semantics (two-phase update, like FPGA registers):\n#   each tick: read current step, registers and inputs;\n#   take the FIRST transition (file order) whose source matches and whose condition is true;\n#   all register operations read the OLD values; then step and registers change together.\n#   \"*\" as source means every step. No transition true => stay.\n#   KILL in    : output is OFF in any tick where input in==1 (same tick, no state change needed)\n#   LATCH r in : after the transition, r=1 if input in==1 (remembers a short button press)\nGVM1\nREG n k s\nIN ESTOP RESET STOP\nKILL ESTOP\nLATCH s STOP\nSTEP 0 INIT OFF\nSTEP 1 ON COLOR n\nSTEP 2 GAP OFF\nSTEP 3 NEXT OFF\nSTEP 4 DONE OFF\nSTEP 5 HALT OFF\nSTEP 9 EMSTOP OFF\nINITIAL 0\n# from to condition [: operations]\nT * 9 ESTOP==1\nT 9 0 RESET==1 : s=0\nT 5 0 RESET==1 : s=0\nT 0 1 TRUE : n=1 k=0\nT 1 2 TRUE : k=k+1\nT 2 1 k<=n\nT 2 3 k>=n : n=n+1 k=0\nT 3 5 STOP==1\nT 3 5 s==1\nT 3 1 n<=10\nT 3 4 n>10\nEND", "E": "# GVM1 GRAFCET table v2: RGB LED, 10 rounds, round n blinks n times (55 blinks)\n# Two kinds of stop:\n#   STOP  (cycle stop)     : finish the current round, then wait in HALT; RESET restarts from INIT\n#   ESTOP (emergency stop) : LED off in the SAME tick (KILL), latch in EMSTOP; release + RESET restarts from INIT\n# Semantics (two-phase update, like FPGA registers):\n#   each tick: read current step, registers and inputs;\n#   take the FIRST transition (file order) whose source matches and whose condition is true;\n#   all register operations read the OLD values; then step and registers change together.\n#   \"*\" as source means every step. No transition true => stay.\n#   KILL in    : output is OFF in any tick where input in==1 (same tick, no state change needed)\n#   LATCH r in : after the transition, r=1 if input in==1 (remembers a short button press)\nGVM1\nREG n k s\nIN ESTOP RESET STOP\nLATCH s STOP\nSTEP 0 INIT OFF\nSTEP 1 ON COLOR n\nSTEP 2 GAP OFF\nSTEP 3 NEXT OFF\nSTEP 4 DONE OFF\nSTEP 5 HALT OFF\nSTEP 9 EMSTOP OFF\nINITIAL 0\n# from to condition [: operations]\nT * 9 ESTOP==1\nT 9 0 RESET==1 : s=0\nT 5 0 RESET==1 : s=0\nT 0 1 TRUE : n=1 k=0\nT 1 2 TRUE : k=k+1\nT 2 1 k<n\nT 2 3 k>=n : n=n+1 k=0\nT 3 5 STOP==1\nT 3 5 s==1\nT 3 1 n<=10\nT 3 4 n>10\nEND", "F": "# GVM1 GRAFCET table v2: RGB LED, 10 rounds, round n blinks n times (55 blinks)\n# Two kinds of stop:\n#   STOP  (cycle stop)     : finish the current round, then wait in HALT; RESET restarts from INIT\n#   ESTOP (emergency stop) : LED off in the SAME tick (KILL), latch in EMSTOP; release + RESET restarts from INIT\n# Semantics (two-phase update, like FPGA registers):\n#   each tick: read current step, registers and inputs;\n#   take the FIRST transition (file order) whose source matches and whose condition is true;\n#   all register operations read the OLD values; then step and registers change together.\n#   \"*\" as source means every step. No transition true => stay.\n#   KILL in    : output is OFF in any tick where input in==1 (same tick, no state change needed)\n#   LATCH r in : after the transition, r=1 if input in==1 (remembers a short button press)\nGVM1\nREG n k s\nIN ESTOP RESET STOP\nKILL ESTOP\nSTEP 0 INIT OFF\nSTEP 1 ON COLOR n\nSTEP 2 GAP OFF\nSTEP 3 NEXT OFF\nSTEP 4 DONE OFF\nSTEP 5 HALT OFF\nSTEP 9 EMSTOP OFF\nINITIAL 0\n# from to condition [: operations]\nT * 9 ESTOP==1\nT 9 0 RESET==1 : s=0\nT 5 0 RESET==1 : s=0\nT 0 1 TRUE : n=1 k=0\nT 1 2 TRUE : k=k+1\nT 2 1 k<n\nT 2 3 k>=n : n=n+1 k=0\nT 3 5 STOP==1\nT 3 5 s==1\nT 3 1 n<=10\nT 3 4 n>10\nEND"};
 // 最簡 zip（不壓縮）：把幾個小檔案包成一個下載
 function crc32bytes(bytes) { let c = 0xFFFFFFFF; for (const b of bytes) c = CRC_TABLE[(c ^ b) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
 function makeZipBytes(files) {
@@ -317,7 +357,7 @@ function makeZipBytes(files) {
   return out;
 }
 function makeZip(files) { return new Blob([makeZipBytes(files)], { type: "application/zip" }); }
-if (typeof module !== "undefined") module.exports = { makeVectors, dna32, parseRun, DEFAULT_TABLE, REF_DNA, makeZipBytes };
+if (typeof module !== "undefined") module.exports = { makeVectors, dna32, parseRun, DEFAULT_TABLE, REF_DNA, makeZipBytes, specTrace, firstMismatch, QUESTIONS };
 
 // ---------- 瀏覽器端 ----------
 if (typeof document !== "undefined") {
@@ -327,7 +367,7 @@ if (typeof document !== "undefined") {
   let rxBytes = 0, port = null, reader = null, writer = null, buf = "", waiters = [], lastCsv = "", lastName = "", estop = 0, rearm = 0, autoTimer = null, busy = false;
 
   $("table").value = DEFAULT_TABLE;
-  setTimeout(() => { log("頁面 v0.3.0 已載入"); lcd("■ 未連線", "按「連線」選開發板的序列埠"); chartReset(); }, 0);
+  setTimeout(() => { log("頁面 v0.4.0 已載入"); lcd("■ 未連線", "按「連線」選開發板的序列埠"); chartReset(); }, 0);
   $("serialSupport").textContent = "serial" in navigator ? "" : "這個瀏覽器不支援 Web Serial，請改用電腦版 Chrome 或 Edge。";
 
   function log(s, dir) {
@@ -457,8 +497,8 @@ if (typeof document !== "undefined") {
         const r = await request(["", "HELLO"], l => l.startsWith("GVM1"), 2500);
         const hello = r[r.length - 1];
         showConn("已連線：" + hello, "ok");
-        lcd("● 已連線 " + hello.replace(/^GVM1 /, ""), /v0\.2\b/.test(hello) ? "下一步：上傳表" : "韌體不是 v0.2：請先在步驟 1 燒錄", !/v0\.2\b/.test(hello));
-        if (!/v0\.2\b/.test(hello)) log("注意：板上韌體不是 v0.2，讀不懂新表的 KILL、LATCH。請先在步驟 1 燒錄 v0.2，再重新連線。");
+        lcd("● 已連線 " + hello.replace(/^GVM1 /, ""), /v0\.3\b/.test(hello) ? "下一步：上傳表" : "韌體不是 v0.3：請先在步驟 1 燒錄", !/v0\.3\b/.test(hello));
+        if (!/v0\.3\b/.test(hello)) log("注意：板上韌體不是 v0.3（v0.3 才會回報急停反應時間；v0.1 讀不懂 KILL、LATCH）。請先在步驟 1 燒錄 v0.3，再重新連線。");
         return;
       } catch (_) {
         log(`（第 ${i + 1} 次沒有回應；這段時間收到 ${rxBytes - before} 位元組）`);
@@ -486,7 +526,7 @@ if (typeof document !== "undefined") {
     const r = await request(["", "HELLO"], l => l.startsWith("GVM1"), 2500);
     showConn("已連線：" + r[r.length - 1], "ok");
   });
-  $("btnRestore").onclick = () => { $("table").value = DEFAULT_TABLE; };
+  $("btnRestore").onclick = () => { $("table").value = DEFAULT_TABLE; editorQ = ""; $("tableSel").value = ""; };
   $("btnLoad").onclick = () => guarded(async () => {
     $("loadState").textContent = "上傳中…"; $("loadState").className = "status";
     lcd("… 上傳表中", "");
@@ -498,7 +538,23 @@ if (typeof document !== "undefined") {
     if (last.startsWith("OK")) { const m = last.match(/steps=(\d+) transitions=(\d+)/); lcd(`● 表已載入（${m ? m[1] + " 步、" + m[2] + " 條轉移" : "OK"}）`, "下一步：選向量按「執行」，或用操作面板逐拍"); }
     else lcd("■ 表被擋下（舊表保留）", zhErr(last.replace(/^REJECT /, "").replace(/ \(previous table kept\)/, "")), true);
     $("loadState").className = "status " + (last.startsWith("OK") ? "ok" : "bad");
+    // 實作 5 紀錄：只有載入成功才換成新表；被擋下時板上仍是舊表
+    if (editorQ) { q5[editorQ].fmt = last.startsWith("OK") ? "放行" : "擋下：" + zhErr(last.replace(/^REJECT /, "").replace(/ \(previous table kept\)/, "")); q5render(); }
+    if (last.startsWith("OK")) loadedQ = editorQ;
   });
+  // ---------- 實作 5：題庫與跳接檢查紀錄 ----------
+  let editorQ = "", loadedQ = "";
+  const q5 = {}; for (const q of "ABCDEF") q5[q] = { fmt: "", V1: "", V2: "", V3: "" };
+  function q5render() {
+    $("q5").querySelector("tbody").innerHTML = "ABCDEF".split("").map(q =>
+      `<tr><td>題 ${q}</td>` + ["fmt", "V1", "V2", "V3"].map(c => `<td class="${/不一致|擋下/.test(q5[q][c]) ? "bad" : /一致|放行/.test(q5[q][c]) ? "ok" : ""}">${q5[q][c] || "—"}</td>`).join("") + "</tr>").join("");
+  }
+  q5render();
+  $("btnPick").onclick = () => {
+    editorQ = $("tableSel").value;
+    $("table").value = editorQ ? QUESTIONS[editorQ] : DEFAULT_TABLE;
+    if (editorQ) { $("q5box").open = true; lcd(null, `已載入題 ${editorQ} 到編輯框：按「上傳表」，再按「一次跑完 V1–V3」`); }
+  };
   $("btnRun").onclick = () => guarded(() => runVector($("vecSel").value));
   // 一次跑完 V1–V3，打包成一個 zip 下載（實作 4 的 Colab 只要選這一個檔）
   $("btnRunAll").onclick = () => guarded(async () => {
@@ -534,8 +590,17 @@ if (typeof document !== "undefined") {
     const mine = dna32(r.csv);
     lastCsv = r.csv; lastName = name;
     $("rDna").textContent = r.dna; $("rMine").textContent = mine; $("rRef").textContent = REF_DNA[name];
-    const ok = r.dna === REF_DNA[name] && mine === r.dna;
-    $("rVerdict").innerHTML = ok ? '<span class="ok">與三條臂逐拍一致</span>' : '<span class="bad">不一致：下載步序檔，在 Colab 找第一個不一致的拍</span>';
+    const mm = firstMismatch(specTrace(vec), r.csv);                 // 和頁內規格模型逐拍比
+    const ok = !mm && r.dna === REF_DNA[name] && mine === r.dna;
+    const desc = row => { const f = row.split(","); return f.length < 6 ? row : `${STEP[f[1]] || f[1]} n=${f[2]} k=${f[3]} s=${f[4]} 燈 ${f[5] === "0" ? "熄" : f[5]}`; };
+    $("rVerdict").innerHTML = ok ? '<span class="ok">與三條臂逐拍一致</span>'
+      : mm ? `<span class="bad">第 ${mm.tick} 拍不一致：規格應為「${desc(mm.want)}」，板上是「${desc(mm.got)}」</span>`
+      : '<span class="bad">DNA32 不符</span>';
+    if (loadedQ && q5[loadedQ][name] !== undefined) { q5[loadedQ][name] = ok ? "一致" : mm ? `第 ${mm.tick} 拍不一致` : "不一致"; q5render(); }
+    if (r.estop) {
+      const g = k => (r.estop.match(new RegExp(k + "=([\\d.]+)")) || [])[1];
+      $("rEstop").textContent = `${g("n")} 次：最小 ${g("min")} µs、最大 ${g("max")} µs、平均 ${g("mean")} µs｜理論最壞＝每拍 ${period} µs＋最大 ${g("max")} µs＝${g("worst_case")} µs`;
+    } else $("rEstop").textContent = "—（這組向量沒有按急停）";
     $("rLate").textContent = r.late.replace("LATENESS_US ", "");
     // 關鍵拍：向量長度和狀態機到達各停止步的拍不是同一件事，一起列出來
     const rowsK = r.csv.trim().split("\n").slice(1).map(l => l.split(","));
@@ -547,7 +612,7 @@ if (typeof document !== "undefined") {
     if (first("4")) keys.push(`第 ${first("4")} 拍到 DONE，之後停在 DONE`);
     $("rKey").textContent = keys.join("；");
     const mx = (r.late.match(/max=(\d+)/) || [])[1];
-    lcd(ok ? `✔ ${name} 與三條臂逐拍一致（共 ${rowsK.length} 拍${first("4") ? "，第 " + first("4") + " 拍到 DONE" : ""}）` : `✘ ${name} 不一致`, `DNA32 ${r.dna}｜每拍最大延遲 ${mx ?? "?"} µs` + (ok ? "" : "｜下載步序檔到 Colab 找差異"), !ok);
+    lcd(ok ? `✔ ${name} 與三條臂逐拍一致（共 ${rowsK.length} 拍${first("4") ? "，第 " + first("4") + " 拍到 DONE" : ""}）` : `✘ ${name} 不一致`, `DNA32 ${r.dna}｜每拍最大延遲 ${mx ?? "?"} µs` + (ok ? "" : mm ? `｜第 ${mm.tick} 拍起不同` : ""), !ok);
     $("btnSave").disabled = false; $("btnReplay").disabled = false;
     // 顯示器、GRAFCET 圖與液晶一律顯示這次定時執行的結果（最後一拍）
     const lastRow = rowsK[rowsK.length - 1];
