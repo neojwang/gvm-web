@@ -98,7 +98,7 @@
 </head>
 <body>
 <header>
-  <h1>GVM 上傳頁｜ESP32 虛擬 FPGA <small style="font-size:0.5em;font-weight:normal">頁面 v0.2.5</small></h1>
+  <h1>GVM 上傳頁｜ESP32 虛擬 FPGA <small style="font-size:0.5em;font-weight:normal">頁面 v0.2.6</small></h1>
   <p>機器人嵌入式系統與電控整合應用｜實作 4。請用 Chrome 或 Edge；需要一條可傳資料的 USB 線。</p>
 </header>
 <div id="lcd" title="點一下跳到完整的通訊紀錄"><div><span id="lcd1">　</span><span id="lcd2">　</span></div></div>
@@ -303,7 +303,7 @@ if (typeof document !== "undefined") {
   let rxBytes = 0, port = null, reader = null, writer = null, buf = "", waiters = [], lastCsv = "", lastName = "", estop = 0, rearm = 0, autoTimer = null, busy = false;
 
   $("table").value = DEFAULT_TABLE;
-  setTimeout(() => { log("頁面 v0.2.5 已載入"); lcd("■ 未連線", "按「連線」選開發板的序列埠"); chartReset(); }, 0);
+  setTimeout(() => { log("頁面 v0.2.6 已載入"); lcd("■ 未連線", "按「連線」選開發板的序列埠"); chartReset(); }, 0);
   $("serialSupport").textContent = "serial" in navigator ? "" : "這個瀏覽器不支援 Web Serial，請改用電腦版 Chrome 或 Edge。";
 
   function log(s, dir) {
@@ -478,6 +478,9 @@ if (typeof document !== "undefined") {
   $("btnRun").onclick = () => guarded(async () => {
     const name = $("vecSel").value, period = Math.max(50, Math.min(1000000, +$("period").value || 1000));
     const vec = makeVectors(name);
+    // 定時執行前先停掉逐拍的連續執行與重播，免得兩邊同時改顯示器
+    if ($("auto").checked) { clearInterval(autoTimer); $("auto").checked = false; log("連續執行已停止（改做定時執行）"); }
+    stopReplay(); lamps();
     const ack = await request(["VEC", ...vec.map(v => v.join(" ")), "VEND"], l => l.startsWith("OK vectors") || l.startsWith("ERR"));
     if (!ack[ack.length - 1].startsWith("OK")) return;
     log(`> RUN ${period}`);
@@ -504,6 +507,15 @@ if (typeof document !== "undefined") {
     const mx = (r.late.match(/max=(\d+)/) || [])[1];
     lcd(ok ? `✔ ${name} 與三條臂逐拍一致（共 ${rowsK.length} 拍${first("4") ? "，第 " + first("4") + " 拍到 DONE" : ""}）` : `✘ ${name} 不一致`, `DNA32 ${r.dna}｜每拍最大延遲 ${mx ?? "?"} µs` + (ok ? "" : "｜下載步序檔到 Colab 找差異"), !ok);
     $("btnSave").disabled = false; $("btnReplay").disabled = false;
+    // 顯示器、GRAFCET 圖與液晶一律顯示這次定時執行的結果（最後一拍）
+    const lastRow = rowsK[rowsK.length - 1];
+    chartPrev = null; chart(lastRow[1], lastRow[lastRow.length - 1], false); banner(lastRow[1]);
+    $("led").style.background = COLORS[lastRow[lastRow.length - 1]] || COLORS["0"];
+    $("tickState").textContent = `${name} 定時執行結果：共 ${rowsK.length} 拍，最後一拍（第 ${lastRow[0]} 拍）在 ${STEP[lastRow[1]] || lastRow[1]}`;
+    // 逐拍模式從第 0 拍重新開始，按鈕盤和顯示器才對得上
+    await request(["RESET"], l => l.startsWith("OK reset") || l.startsWith("ERR"));
+    lastStep = ""; stopLatched = false; rearm = 0; stopReq = 0; lamps();   // 急停若還按著就維持按著（不自動放開）
+    log("逐拍模式已回到第 0 拍（按 ▶ 或 ▶| 從頭逐拍）");
   });
   $("btnReplay").onclick = () => {
     if (replayTimer) { stopReplay(); return; }
@@ -567,7 +579,7 @@ if (typeof document !== "undefined") {
     $("tickState").textContent = `第 ${t} 拍　${STEP[s] || s}　n=${n}　k=${k}` + note;
     const mode = $("auto").checked ? "▶ 連續" : "❚❚ 逐拍";
     const ev = s === "9" ? "急停：已斷電。再按急停放開，再按 RST" : s === "5" ? "正常停止：本輪已做完。按 RST 重新開始"
-             : s === "4" ? "完成：10 輪做完（V1 也是第 121 拍到 DONE）。按「回到第 0 拍」重來"
+             : s === "4" ? "完成：10 輪做完。按「回到第 0 拍」重來"
              : note ? note.replace(/^　（|）$/g, "") : `燈 ${c === "0" ? "熄" : c}`;
     lcd(`${["9", "5", "4"].includes(s) ? "■" : mode} 第 ${t} 拍 ${STEP[s] || s} n=${n} k=${k}`, ev, s === "9");
     banner(s);
@@ -608,7 +620,14 @@ if (typeof document !== "undefined") {
     $("playIcon").className = $("auto").checked ? "pause" : "play";
   }
   let stopLatched = false;
-  $("btnPlay").onclick = () => { stopReplay(); $("auto").checked = !$("auto").checked; $("auto").onchange(); };
+  $("btnPlay").onclick = () => {
+    stopReplay();
+    if (!$("auto").checked) {   // 停機狀態不能直接按 ▶：DONE 要先回到第 0 拍；HALT、EMSTOP 要先按 RST
+      if (lastStep === "4") { lcd(null, "已經 DONE：先按「回到第 0 拍」，再按 ▶", true); return; }
+      if ((lastStep === "5" || lastStep === "9") && !rearm) { lcd(null, estop ? "急停還按著：先放開急停，再按 RST，再按 ▶" : "已停機：先按 RST，再按 ▶", true); return; }
+    }
+    $("auto").checked = !$("auto").checked; $("auto").onchange();
+  };
   $("btnEstop").onclick = () => {
     estop = estop ? 0 : 1;
     log(estop ? "按下急停：立刻斷電" : "放開急停（仍要按復歸才會重新開始）");
