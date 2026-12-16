@@ -43,7 +43,7 @@
 </head>
 <body>
 <header>
-  <h1>GVM 上傳頁｜ESP32 虛擬 FPGA <small style="font-size:0.5em;font-weight:normal">頁面 v0.2.0</small></h1>
+  <h1>GVM 上傳頁｜ESP32 虛擬 FPGA <small style="font-size:0.5em;font-weight:normal">頁面 v0.2.1</small></h1>
   <p>機器人嵌入式系統與電控整合應用｜實作 4。請用 Chrome 或 Edge；需要一條可傳資料的 USB 線。</p>
 </header>
 <div id="lcd" title="點一下跳到完整的通訊紀錄"><div><span id="lcd1">　</span><span id="lcd2">　</span></div></div>
@@ -98,7 +98,7 @@
   <h2>步驟 5　逐拍執行：正常停止與急停</h2>
   <p class="note">每按一次「走一拍」前進一拍；勾選連續執行則每 300 ms 一拍。
   <b>停止</b>：做完這一輪才停，停在 HALT。<b>急停</b>：無條件斷電，按下立刻送出一拍，燈當拍就熄，下一拍鎖進 EMSTOP。
-  兩者都要按「復歸」從頭開始（急停要先放開）。</p>
+  進入任一種停止，連續執行都會自動關掉，拍數停住。要重新開始：按「復歸」，再走一拍或勾回連續執行（急停要先放開）。</p>
   <div class="row" style="gap:20px">
     <div class="led" id="led"></div>
     <div>
@@ -193,7 +193,7 @@ if (typeof document !== "undefined") {
   let rxBytes = 0, port = null, reader = null, writer = null, buf = "", waiters = [], lastCsv = "", lastName = "", estop = 0, rearm = 0, autoTimer = null, busy = false;
 
   $("table").value = DEFAULT_TABLE;
-  setTimeout(() => log("頁面 v0.2.0 已載入"), 0);
+  setTimeout(() => log("頁面 v0.2.1 已載入"), 0);
   $("serialSupport").textContent = "serial" in navigator ? "" : "這個瀏覽器不支援 Web Serial，請改用電腦版 Chrome 或 Edge。";
 
   function log(s, dir) {
@@ -363,8 +363,8 @@ if (typeof document !== "undefined") {
   let sentEstop = 0, sentRearm = 0, sentStop = 0, stopReq = 0, lastStep = "";
   function banner(kind) {
     const b = $("stopBanner");
-    if (kind === "9") { b.className = ""; b.textContent = "急停：已斷電，燈全關。時脈照走（和 PLC 一樣持續掃描），但不會再動作。放開急停、按「復歸」，從 INIT 重新開始。"; }
-    else if (kind === "5") { b.className = "halt"; b.textContent = "正常停止：這一輪已做完，停在 HALT。按「復歸」從 INIT 重新開始。"; }
+    if (kind === "9") { b.className = ""; b.textContent = "急停：已斷電，燈全關，連續執行已停止，拍數停在這一拍。放開急停、按「復歸」，再按「走一拍」或勾回連續執行，從 INIT 重新開始。"; }
+    else if (kind === "5") { b.className = "halt"; b.textContent = "正常停止：這一輪已做完，停在 HALT，連續執行已停止。按「復歸」，再按「走一拍」或勾回連續執行，從 INIT 重新開始。"; }
     b.style.display = kind === "9" || kind === "5" ? "block" : "none";
     $("led").classList.toggle("stopped", kind === "9");
   }
@@ -377,6 +377,9 @@ if (typeof document !== "undefined") {
                : (sentStop || sreg === "1") && s !== "5" ? "　（已按停止：做完這一輪就停）" : "";
     $("tickState").textContent = `第 ${t} 拍　${STEP[s] || s}　n=${n}　k=${k}` + note;
     banner(s);
+    if ((s === "9" || s === "5") && s !== lastStep && $("auto").checked) {   // 只在「剛進入」停止時關掉；復歸那一拍仍顯示停止步，不能再關   // 停機就停時脈：拍數不再增加，免得看起來像沒停
+      clearInterval(autoTimer); $("auto").checked = false; log("連續執行已停止");
+    }
     if (s !== lastStep && (s === "9" || s === "5")) log(`第 ${t} 拍進 ${STEP[s]}` + (s === "9" ? "（急停閂鎖）" : "（本輪做完，正常停止）"));
     lastStep = s;
   }
@@ -399,7 +402,7 @@ if (typeof document !== "undefined") {
   $("btnEstop").onclick = () => {
     estop = estop ? 0 : 1; $("btnEstop").textContent = estop ? "急停中（再按放開）" : "急停";
     log(estop ? "按下急停：立刻斷電" : "放開急停（仍要按復歸才會重新開始）");
-    if (estop) stepNow();
+    if (estop) { clearInterval(autoTimer); $("auto").checked = false; stepNow().then(() => stepNow()); }   // 當拍斷電，再一拍鎖進 EMSTOP，然後停住
   };
   $("btnStop").onclick = () => {
     stopReq = 1; $("btnStop").classList.add("primary");
