@@ -98,7 +98,7 @@
 </head>
 <body>
 <header>
-  <h1>GVM 上傳頁｜ESP32 虛擬 FPGA <small style="font-size:0.5em;font-weight:normal">頁面 v0.2.6</small></h1>
+  <h1>GVM 上傳頁｜ESP32 虛擬 FPGA <small style="font-size:0.5em;font-weight:normal">頁面 v0.2.7</small></h1>
   <p>機器人嵌入式系統與電控整合應用｜實作 4。請用 Chrome 或 Edge；需要一條可傳資料的 USB 線。</p>
 </header>
 <div id="lcd" title="點一下跳到完整的通訊紀錄"><div><span id="lcd1">　</span><span id="lcd2">　</span></div></div>
@@ -130,7 +130,8 @@
 </section>
 
 <section>
-  <h2>步驟 4　定時執行並比對</h2>
+  <h2>步驟 4　定時執行並比對（自動）</h2>
+  <p class="note"><b>V1、V2、V3 只要選向量、按「執行」就好，不必碰步驟 5 的按鈕盤。</b>急停、停止、復歸要在第幾拍按，已經寫在向量裡，板子會自己照拍數按下去，跑完才一次回傳。</p>
   <div class="row">
     <label>向量 <select id="vecSel"><option value="V1">V1：不按任何鈕｜共跑 130 拍，第 121 拍到 DONE</option><option value="V2">V2：第 40 拍急停、第 46 拍復歸｜共跑 180 拍</option><option value="V3">V3：第 20 拍停止、第 60 拍復歸｜共跑 200 拍</option></select></label>
     <label>每拍 <input id="period" type="number" value="1000" min="50" max="1000000" step="50" style="width:110px"> µs</label>
@@ -150,8 +151,8 @@
 </div>
 
 <section>
-  <h2>步驟 5　逐拍執行：正常停止與急停</h2>
-  <p class="note">左：按鈕盤；中：GRAFCET 圖（黃底加黑點＝目前的步，橘色＝這一拍觸發的轉移）；右：顯示器。
+  <h2>步驟 5　逐拍執行：正常停止與急停（手動，自己按按鈕）</h2>
+  <p class="note">這一步和 V1–V3 的比對無關：由您自己按按鈕，一拍一拍觀察。左：按鈕盤；中：GRAFCET 圖（黃底加黑點＝目前的步，橘色＝這一拍觸發的轉移）；右：顯示器。
   按 ▶ 連續執行（每 300 ms 一拍），❚❚ 暫停；▶| 走一拍。<b>停止</b>：做完這一輪才停在 HALT。<b>急停</b>：無條件斷電，燈當拍就熄，下一拍鎖進 EMSTOP。
   進入任一種停止或做完 DONE，連續執行都會自動關掉、拍數停住。重新開始：按黃色 RST，再走一拍或按 ▶（急停要先再按一次放開）。</p>
   <input type="checkbox" id="auto" hidden>
@@ -303,7 +304,7 @@ if (typeof document !== "undefined") {
   let rxBytes = 0, port = null, reader = null, writer = null, buf = "", waiters = [], lastCsv = "", lastName = "", estop = 0, rearm = 0, autoTimer = null, busy = false;
 
   $("table").value = DEFAULT_TABLE;
-  setTimeout(() => { log("頁面 v0.2.6 已載入"); lcd("■ 未連線", "按「連線」選開發板的序列埠"); chartReset(); }, 0);
+  setTimeout(() => { log("頁面 v0.2.7 已載入"); lcd("■ 未連線", "按「連線」選開發板的序列埠"); chartReset(); }, 0);
   $("serialSupport").textContent = "serial" in navigator ? "" : "這個瀏覽器不支援 Web Serial，請改用電腦版 Chrome 或 Edge。";
 
   function log(s, dir) {
